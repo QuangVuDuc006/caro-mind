@@ -325,11 +325,12 @@ class MinimaxAgent(BaseAgent):
         depth_remaining: int,
         preferred_move: Move | None,
     ) -> list[Move]:
-        moves = self._ordered_moves(state, deadline)
+        ordered_moves = self._ordered_moves(state, deadline)
+        moves = ordered_moves[: self._top_k_for_depth(depth_remaining)]
         if preferred_move in moves:
             moves.remove(preferred_move)
             moves.insert(0, preferred_move)
-        return moves[: self._top_k_for_depth(depth_remaining)]
+        return moves
 
     def _top_k_for_depth(self, depth_remaining: int) -> int:
         return self.top_k
