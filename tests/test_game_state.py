@@ -1,0 +1,43 @@
+import pytest
+
+from game.constants import PLAYER_O, PLAYER_X
+from game.errors import GameFinishedError, WrongTurnError
+from game.game_state import GameMode, GameResult, GameState
+
+
+def test_x_starts_and_turns_alternate():
+    state = GameState(size=15, mode=GameMode.HUMAN_VS_HUMAN)
+    state.make_move(7, 7)
+    assert state.current_player == PLAYER_O
+    state.make_move(7, 8)
+    assert state.current_player == PLAYER_X
+
+
+def test_wrong_explicit_player_is_rejected():
+    state = GameState()
+    with pytest.raises(WrongTurnError):
+        state.make_move(7, 7, PLAYER_O)
+
+
+def test_win_locks_game_until_undo_or_restart():
+    state = GameState()
+    for col in range(4):
+        state.make_move(3, col)
+        state.make_move(4, col)
+    state.make_move(3, 4)
+    assert state.result == GameResult.X_WINS
+    with pytest.raises(GameFinishedError):
+        state.make_move(5, 5)
+    state.undo_move()
+    assert state.result == GameResult.IN_PROGRESS
+
+
+def test_restart_and_snapshot_are_independent():
+    state = GameState(size=20, mode=GameMode.HUMAN_VS_AI)
+    state.make_move(10, 10)
+    snapshot = state.snapshot()
+    state.restart()
+    assert snapshot.cells[10][10] == PLAYER_X
+    assert state.board.occupied_count == 0
+    assert state.board.size == 20
+    assert state.mode == GameMode.HUMAN_VS_AI
