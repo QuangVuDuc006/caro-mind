@@ -41,3 +41,29 @@ def test_restart_and_snapshot_are_independent():
     assert state.board.occupied_count == 0
     assert state.board.size == 20
     assert state.mode == GameMode.HUMAN_VS_AI
+
+
+def test_copy_preserves_terminal_state_and_is_independently_mutable():
+    state = GameState(size=20, mode=GameMode.AI_VS_AI)
+    for col in range(4):
+        state.make_move(3, col)
+        state.make_move(4, col)
+    state.make_move(3, 4)
+
+    clone = state.copy()
+
+    assert clone.snapshot() == state.snapshot()
+    assert clone.result == GameResult.X_WINS
+    assert clone.mode == GameMode.AI_VS_AI
+
+    clone.undo_move()
+    clone.make_move(5, 5)
+    assert clone.snapshot() != state.snapshot()
+    assert state.result == GameResult.X_WINS
+    assert state.board.occupied_count == 9
+
+    clone.restart()
+    assert clone.board.occupied_count == 0
+    assert clone.board.size == 20
+    assert clone.mode == GameMode.AI_VS_AI
+    assert state.snapshot().moves[-1].position == (3, 4)

@@ -8,6 +8,13 @@ from .game_state import GameResult, GameSnapshot, GameState
 STONE_SYMBOLS = {EMPTY: ".", PLAYER_X: "X", PLAYER_O: "O"}
 
 
+def _board_size(value: str) -> int:
+    size = int(value)
+    if size < 5:
+        raise argparse.ArgumentTypeError("--size must be at least 5")
+    return size
+
+
 def parse_position(value: str, size: int) -> tuple[int, int]:
     parts = value.split()
     if len(parts) != 2:
@@ -22,17 +29,20 @@ def parse_position(value: str, size: int) -> tuple[int, int]:
 
 
 def render_board(snapshot: GameSnapshot) -> str:
-    header = "   " + " ".join(str(column) for column in range(1, snapshot.size + 1))
+    field_width = len(str(snapshot.size))
+    header = f"{'':>{field_width}} " + " ".join(
+        f"{column:>{field_width}}" for column in range(1, snapshot.size + 1)
+    )
     rows = [header]
     for row_index, row in enumerate(snapshot.cells, start=1):
-        stones = " ".join(STONE_SYMBOLS[cell] for cell in row)
-        rows.append(f"{row_index:>2} {stones}")
+        stones = " ".join(f"{STONE_SYMBOLS[cell]:>{field_width}}" for cell in row)
+        rows.append(f"{row_index:>{field_width}} {stones}")
     return "\n".join(rows)
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Play a local game of CaroMind")
-    parser.add_argument("--size", type=int, default=15, help="board size (minimum: 5)")
+    parser.add_argument("--size", type=_board_size, default=15, help="board size (minimum: 5)")
     args = parser.parse_args(argv)
     state = GameState(size=args.size)
 

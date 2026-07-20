@@ -64,6 +64,13 @@ class GameState:
         self.current_player = PLAYER_X
         self.result = GameResult.IN_PROGRESS
 
+    def copy(self) -> "GameState":
+        clone = GameState(size=self.board.size, mode=self.mode)
+        clone.board = self.board.copy()
+        clone.current_player = self.current_player
+        clone.result = self.result
+        return clone
+
     def snapshot(self) -> GameSnapshot:
         return GameSnapshot(
             size=self.board.size,
