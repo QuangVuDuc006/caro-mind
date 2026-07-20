@@ -1,3 +1,6 @@
+import ai.heuristic_agent as heuristic_agent
+import pytest
+
 from ai.evaluator import score_move
 from ai.heuristic_agent import HeuristicAgent
 from ai.move_generator import generate_candidates
@@ -114,3 +117,19 @@ def test_agents_do_not_mutate_input_state():
     HeuristicAgent().choose_move(state)
 
     assert state.snapshot() == before
+
+
+def test_heuristic_win_probe_restores_board_when_rule_check_raises(monkeypatch):
+    state = blocking_state()
+    board = state.board
+    before = (board.key(), board.moves, board.occupied_count)
+
+    def fail_rule_check(board, row, col):
+        raise RuntimeError("injected rule failure")
+
+    monkeypatch.setattr(heuristic_agent, "check_win_from", fail_rule_check)
+
+    with pytest.raises(RuntimeError, match="injected rule failure"):
+        HeuristicAgent().choose_move(state)
+
+    assert (board.key(), board.moves, board.occupied_count) == before

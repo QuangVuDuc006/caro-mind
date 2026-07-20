@@ -1,5 +1,7 @@
 import ai.evaluator as evaluator
-from ai.evaluator import evaluate_board, rank_moves, score_move
+import pytest
+
+from ai.evaluator import WIN_SCORE, evaluate_board, rank_moves, score_move
 from game.board import Board
 from game.constants import PLAYER_O, PLAYER_X
 
@@ -12,10 +14,50 @@ def line_board(length: int, open_left: bool = True) -> Board:
     return board
 
 
+def many_open_fours_board(player: int) -> Board:
+    board = Board(20)
+    for row in range(0, 20, 2):
+        for start_col in (1, 7, 13):
+            for col in range(start_col, start_col + 4):
+                board.make_move(row, col, player)
+    return board
+
+
 def test_five_scores_above_open_four():
     assert evaluate_board(line_board(5), PLAYER_X) > evaluate_board(
         line_board(4), PLAYER_X
     )
+
+
+def test_terminal_five_outranks_dense_board_with_many_open_fours():
+    terminal = Board(20)
+    for col in range(5):
+        terminal.make_move(19, col, PLAYER_X)
+
+    assert evaluate_board(terminal, PLAYER_X) == WIN_SCORE
+    assert evaluate_board(terminal, PLAYER_X) > evaluate_board(
+        many_open_fours_board(PLAYER_X), PLAYER_X
+    )
+
+
+def test_winner_stays_terminal_positive_despite_many_opponent_threats():
+    board = many_open_fours_board(PLAYER_O)
+    for col in range(5):
+        board.make_move(19, col, PLAYER_X)
+
+    assert evaluate_board(board, PLAYER_X) == WIN_SCORE
+    assert evaluate_board(board, PLAYER_O) == -WIN_SCORE
+
+
+def test_last_mover_has_precedence_if_a_board_contains_two_winners():
+    board = Board(20)
+    for col in range(5):
+        board.make_move(18, col, PLAYER_X)
+    for col in range(5):
+        board.make_move(19, col, PLAYER_O)
+
+    assert evaluate_board(board, PLAYER_O) == WIN_SCORE
+    assert evaluate_board(board, PLAYER_X) == -WIN_SCORE
 
 
 def test_open_four_scores_above_blocked_four():
@@ -101,3 +143,44 @@ def test_move_scoring_only_inspects_candidate_axes(monkeypatch):
     monkeypatch.setattr(evaluator, "_iter_lines", forbid_full_board_scan)
 
     assert score_move(line_board(3), (7, 7), PLAYER_X) > 0
+
+
+def test_board_evaluation_parses_each_line_and_cell_path_once(monkeypatch):
+    calls = 0
+    cells_parsed = 0
+    original = evaluator._line_patterns
+
+    def counted_patterns(line):
+        nonlocal calls, cells_parsed
+        calls += 1
+        cells_parsed += len(line)
+        return original(line)
+
+    monkeypatch.setattr(evaluator, "_line_patterns", counted_patterns)
+    board = many_open_fours_board(PLAYER_X)
+
+    evaluate_board(board, PLAYER_X)
+
+    assert calls == 6 * board.size - 2
+    assert cells_parsed == 4 * board.size * board.size
+
+
+def test_score_move_restores_board_when_axis_scoring_raises(monkeypatch):
+    board = line_board(3)
+    before = (board.key(), board.moves, board.occupied_count)
+    calls = 0
+    original = evaluator._candidate_axis_scores
+
+    def fail_after_placement(board, move):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("injected scoring failure")
+        return original(board, move)
+
+    monkeypatch.setattr(evaluator, "_candidate_axis_scores", fail_after_placement)
+
+    with pytest.raises(RuntimeError, match="injected scoring failure"):
+        score_move(board, (7, 7), PLAYER_X)
+
+    assert (board.key(), board.moves, board.occupied_count) == before

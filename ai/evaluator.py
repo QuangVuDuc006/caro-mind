@@ -10,7 +10,7 @@ from config import (
     WIN_SCORE,
 )
 from game.board import Board
-from game.constants import EMPTY, PLAYERS, opponent
+from game.constants import EMPTY, PLAYER_O, PLAYER_X, PLAYERS, opponent
 from game.rules import check_win_from
 
 from .models import CandidateScore
@@ -47,35 +47,72 @@ def _pattern_value(length: int, open_ends: int) -> float:
     return PATTERN_SCORES.get((length, open_ends), 0.0)
 
 
-def _line_score(line: Sequence[int], player: int) -> float:
-    score = 0.0
+def _line_patterns(line: Sequence[int]) -> tuple[float, float, bool, bool]:
+    """Parse one line into X/O pattern totals and terminal-run flags."""
+    x_score = 0.0
+    o_score = 0.0
+    x_wins = False
+    o_wins = False
     index = 0
     while index < len(line):
-        if line[index] != player:
+        if line[index] == EMPTY:
             index += 1
             continue
 
+        run_player = line[index]
         start = index
-        while index < len(line) and line[index] == player:
+        while index < len(line) and line[index] == run_player:
             index += 1
+        length = index - start
         open_ends = int(start > 0 and line[start - 1] == EMPTY) + int(
             index < len(line) and line[index] == EMPTY
         )
-        score += _pattern_value(index - start, open_ends)
-    return score
+        value = _pattern_value(length, open_ends)
+        if run_player == PLAYER_X:
+            x_score += value
+            x_wins = x_wins or length >= 5
+        else:
+            o_score += value
+            o_wins = o_wins or length >= 5
+    return x_score, o_score, x_wins, o_wins
+
+
+def _winner_from_flags(board: Board, x_wins: bool, o_wins: bool) -> int | None:
+    if x_wins and o_wins:
+        # A legal game stops on the move that creates its first five. If a raw
+        # Board contains both, its last mover is the only meaningful precedence.
+        return board.moves[-1].player if board.moves else None
+    if x_wins:
+        return PLAYER_X
+    if o_wins:
+        return PLAYER_O
+    return None
 
 
 def evaluate_board(board: Board, player: int) -> float:
     """Score ``board`` from ``player``'s attack/defense perspective."""
     if player not in PLAYERS:
         raise ValueError(f"Unknown player: {player}")
-    opposing_player = opponent(player)
-    attack = 0.0
-    defense = 0.0
+    x_score = 0.0
+    o_score = 0.0
+    x_wins = False
+    o_wins = False
     for line in _iter_lines(board):
-        attack += _line_score(line, player)
-        defense += _line_score(line, opposing_player)
-    return attack - DEFENSE_WEIGHT * defense
+        line_x, line_o, line_x_wins, line_o_wins = _line_patterns(line)
+        x_score += line_x
+        o_score += line_o
+        x_wins = x_wins or line_x_wins
+        o_wins = o_wins or line_o_wins
+
+    winner = _winner_from_flags(board, x_wins, o_wins)
+    if winner is not None:
+        return WIN_SCORE if winner == player else -WIN_SCORE
+
+    attack, defense = (
+        (x_score, o_score) if player == PLAYER_X else (o_score, x_score)
+    )
+    non_terminal = attack - DEFENSE_WEIGHT * defense
+    return max(-WIN_SCORE + 1.0, min(WIN_SCORE - 1.0, non_terminal))
 
 
 def _validate_candidate(board: Board, move: Move) -> None:
@@ -102,8 +139,18 @@ def _candidate_lines(board: Board, move: Move) -> Iterator[list[int]]:
         yield line
 
 
-def _candidate_axis_score(board: Board, move: Move, player: int) -> float:
-    return sum(_line_score(line, player) for line in _candidate_lines(board, move))
+def _candidate_axis_scores(board: Board, move: Move) -> tuple[float, float]:
+    x_score = 0.0
+    o_score = 0.0
+    for line in _candidate_lines(board, move):
+        line_x, line_o, _, _ = _line_patterns(line)
+        x_score += line_x
+        o_score += line_o
+    return x_score, o_score
+
+
+def _player_score(scores: tuple[float, float], player: int) -> float:
+    return scores[0] if player == PLAYER_X else scores[1]
 
 
 def _local_density(board: Board, move: Move, radius: int = 2) -> int:
@@ -123,13 +170,16 @@ def score_move(board: Board, move: Move, player: int) -> float:
     _validate_candidate(board, move)
 
     opposing_player = opponent(player)
-    attack_before = _candidate_axis_score(board, move, player)
-    defense_before = _candidate_axis_score(board, move, opposing_player)
+    before_scores = _candidate_axis_scores(board, move)
+    attack_before = _player_score(before_scores, player)
+    defense_before = _player_score(before_scores, opposing_player)
 
     row, col = move
     board.make_move(row, col, player)
     try:
-        attack = _candidate_axis_score(board, move, player) - attack_before
+        attack = (
+            _player_score(_candidate_axis_scores(board, move), player) - attack_before
+        )
         wins = check_win_from(board, row, col)
     finally:
         board.undo_move()
@@ -138,7 +188,10 @@ def score_move(board: Board, move: Move, player: int) -> float:
 
     board.make_move(row, col, opposing_player)
     try:
-        defense = _candidate_axis_score(board, move, opposing_player) - defense_before
+        defense = (
+            _player_score(_candidate_axis_scores(board, move), opposing_player)
+            - defense_before
+        )
         prevents_loss = check_win_from(board, row, col)
     finally:
         board.undo_move()
