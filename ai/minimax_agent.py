@@ -16,6 +16,7 @@ from .base_agent import BaseAgent
 from .evaluator import evaluate_board, score_move
 from .models import AIDecision, CandidateScore, SearchMetrics
 from .move_generator import generate_candidates
+from .transposition_table import BoundType, TranspositionEntry, TranspositionTable
 
 Move = tuple[int, int]
 
@@ -28,6 +29,7 @@ class _SearchTimeout(Exception):
 class _SearchStats:
     nodes: int = 0
     prunes: int = 0
+    table_hits: int = 0
 
 
 class MinimaxAgent(BaseAgent):
@@ -168,23 +170,83 @@ class MinimaxAgent(BaseAgent):
         stats: _SearchStats,
         root_scores: list[CandidateScore],
         root_variations: dict[Move, tuple[Move, ...]],
+        table: TranspositionTable | None = None,
+        pv_hint: tuple[Move, ...] = (),
+        following_pv: bool = False,
     ) -> tuple[float, tuple[Move, ...]]:
         stats.nodes += 1
         self._check_deadline(deadline)
 
+        original_alpha = alpha
+        original_beta = beta
+        table_key = None
+        cached_move = None
+        if table is not None:
+            table_key = self._transposition_key(state, depth_remaining)
+            cached = table.get(table_key)
+            if cached is not None and cached.depth >= depth_remaining:
+                stats.table_hits += 1
+                cached_move = cached.best_move
+                # Root children must still be traversed so candidate analytics
+                # contain exact scores for every root move.
+                if ply > 0:
+                    if cached.bound is BoundType.EXACT:
+                        return cached.score, self._cached_variation(state, cached)
+                    if self.use_alpha_beta:
+                        if cached.bound is BoundType.LOWER:
+                            alpha = max(alpha, cached.score)
+                        elif cached.bound is BoundType.UPPER:
+                            beta = min(beta, cached.score)
+                        if beta <= alpha:
+                            return cached.score, self._cached_variation(state, cached)
+
         terminal_score = self._terminal_score(state.result, root_player, ply)
         if terminal_score is not None:
+            self._store_entry(
+                table,
+                table_key,
+                depth_remaining,
+                terminal_score,
+                BoundType.EXACT,
+                None,
+            )
             return terminal_score, ()
         if depth_remaining == 0:
-            return evaluate_board(state.board, root_player), ()
+            leaf_score = evaluate_board(state.board, root_player)
+            self._store_entry(
+                table,
+                table_key,
+                depth_remaining,
+                leaf_score,
+                BoundType.EXACT,
+                None,
+            )
+            return leaf_score, ()
 
-        moves = self._ordered_moves(state, deadline)
+        preferred_move = cached_move
+        if following_pv and ply < len(pv_hint):
+            preferred_move = pv_hint[ply]
+        moves = self._moves_for_search(
+            state,
+            deadline,
+            depth_remaining=depth_remaining,
+            preferred_move=preferred_move,
+        )
         if not moves:
+            self._store_entry(
+                table,
+                table_key,
+                depth_remaining,
+                0.0,
+                BoundType.EXACT,
+                None,
+            )
             return 0.0, ()
 
         maximizing = state.current_player == root_player
         best_score = -inf if maximizing else inf
         best_pv: tuple[Move, ...] = ()
+        best_move: Move | None = None
 
         for move_index, move in enumerate(moves):
             self._check_deadline(deadline)
@@ -201,6 +263,13 @@ class MinimaxAgent(BaseAgent):
                     stats=stats,
                     root_scores=root_scores,
                     root_variations=root_variations,
+                    table=table,
+                    pv_hint=pv_hint,
+                    following_pv=(
+                        following_pv
+                        and ply < len(pv_hint)
+                        and move == pv_hint[ply]
+                    ),
                 )
             finally:
                 state.undo_move()
@@ -213,12 +282,14 @@ class MinimaxAgent(BaseAgent):
                 if child_score > best_score:
                     best_score = child_score
                     best_pv = (move, *child_pv)
+                    best_move = move
                 if self.use_alpha_beta and ply > 0:
                     alpha = max(alpha, best_score)
             else:
                 if child_score < best_score:
                     best_score = child_score
                     best_pv = (move, *child_pv)
+                    best_move = move
                 if self.use_alpha_beta and ply > 0:
                     beta = min(beta, best_score)
 
@@ -230,7 +301,68 @@ class MinimaxAgent(BaseAgent):
                 stats.prunes += 1
                 break
 
+        bound = BoundType.EXACT
+        if self.use_alpha_beta:
+            if best_score <= original_alpha:
+                bound = BoundType.UPPER
+            elif best_score >= original_beta:
+                bound = BoundType.LOWER
+        self._store_entry(
+            table,
+            table_key,
+            depth_remaining,
+            best_score,
+            bound,
+            best_move,
+        )
         return best_score, best_pv
+
+    def _moves_for_search(
+        self,
+        state: GameState,
+        deadline: float | None,
+        *,
+        depth_remaining: int,
+        preferred_move: Move | None,
+    ) -> list[Move]:
+        moves = self._ordered_moves(state, deadline)
+        if preferred_move in moves:
+            moves.remove(preferred_move)
+            moves.insert(0, preferred_move)
+        return moves[: self._top_k_for_depth(depth_remaining)]
+
+    def _top_k_for_depth(self, depth_remaining: int) -> int:
+        return self.top_k
+
+    @staticmethod
+    def _transposition_key(
+        state: GameState, depth_remaining: int
+    ) -> tuple[tuple[tuple[int, ...], ...], int, int]:
+        return state.board.key(), state.current_player, depth_remaining
+
+    @staticmethod
+    def _cached_variation(
+        state: GameState, entry: TranspositionEntry
+    ) -> tuple[Move, ...]:
+        move = entry.best_move
+        if move is None:
+            return ()
+        row, col = move
+        if not state.board.in_bounds(row, col) or state.board.cells[row][col] != 0:
+            return ()
+        return (move,)
+
+    @staticmethod
+    def _store_entry(
+        table: TranspositionTable | None,
+        key,
+        depth: int,
+        score: float,
+        bound: BoundType,
+        best_move: Move | None,
+    ) -> None:
+        if table is not None and key is not None:
+            table.store(key, TranspositionEntry(depth, score, bound, best_move))
 
     def _ordered_moves(
         self, state: GameState, deadline: float | None
