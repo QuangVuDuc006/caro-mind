@@ -27,12 +27,15 @@ class PygameApp:
         if size not in SUPPORTED_BOARD_SIZES:
             supported = ", ".join(str(value) for value in SUPPORTED_BOARD_SIZES)
             raise ValueError(f"size must be one of: {supported}")
+        game_mode = GameMode(mode)
+        if game_mode is not GameMode.HUMAN_VS_HUMAN:
+            raise ValueError("Phase 2 supports only human_vs_human mode")
 
         pygame.init()
         pygame.display.set_caption("CaroMind AI")
         self.screen = pygame.display.set_mode(DEFAULT_WINDOW_SIZE, pygame.RESIZABLE)
         self.clock = pygame.time.Clock()
-        self.state = GameState(size=size, mode=GameMode(mode))
+        self.state = GameState(size=size, mode=game_mode)
         self.seed = seed
         self.running = True
         self.status_message = ""
@@ -98,6 +101,7 @@ class PygameApp:
             height = max(MIN_WINDOW_SIZE[1], event.h)
             self.screen = pygame.display.set_mode((width, height), pygame.RESIZABLE)
             self._reflow(width, height)
+            self.hover_cell = None
             return
         if event.type == pygame.MOUSEMOTION:
             self.hover_cell = self.geometry.cell_at(*event.pos)

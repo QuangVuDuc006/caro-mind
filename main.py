@@ -21,7 +21,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--mode",
         type=GameMode,
-        choices=tuple(GameMode),
+        choices=(GameMode.HUMAN_VS_HUMAN,),
         default=GameMode.HUMAN_VS_HUMAN,
         help="game mode (default: %(default)s)",
     )
