@@ -1,5 +1,7 @@
 """Immutable application defaults shared across the project."""
 
+from types import MappingProxyType
+
 DEFAULT_BOARD_SIZE = 15
 SUPPORTED_BOARD_SIZES = (15, 20)
 WIN_LENGTH = 5
@@ -7,3 +9,24 @@ WIN_LENGTH = 5
 DEFAULT_WINDOW_SIZE = (1180, 760)
 MIN_WINDOW_SIZE = (880, 600)
 TARGET_FPS = 60
+
+# Explainable AI evaluation weights. Terminal values deliberately dominate the
+# maximum possible sum of non-terminal patterns on a supported board.
+WIN_SCORE = 1_000_000_000.0
+DEFENSE_WEIGHT = 1.15
+CENTER_WEIGHT = 2.0
+LOCAL_DENSITY_WEIGHT = 4.0
+PATTERN_SCORES = MappingProxyType({
+    (5, 0): 1_000_000.0,
+    (4, 2): 100_000.0,
+    (4, 1): 10_000.0,
+    (3, 2): 5_000.0,
+    (3, 1): 500.0,
+    (2, 2): 100.0,
+    (2, 1): 10.0,
+    (1, 2): 1.0,
+    (1, 1): 0.5,
+})
+
+EASY_CANDIDATE_RADIUS = 1
+MEDIUM_CANDIDATE_RADIUS = 2
