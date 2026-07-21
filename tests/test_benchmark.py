@@ -1,0 +1,135 @@
+import json
+import subprocess
+import sys
+
+import pytest
+
+from analytics.benchmark import (
+    benchmark_position,
+    main,
+    run_benchmarks,
+    standard_positions,
+)
+from game.game_state import GameResult
+
+
+def test_alpha_beta_matches_minimax_and_visits_no_more_nodes():
+    result = benchmark_position(standard_positions()[0], depth=3)
+
+    assert result.minimax_move == result.alpha_beta_move
+    assert result.minimax_score == result.alpha_beta_score
+    assert result.alpha_beta_nodes <= result.minimax_nodes
+
+
+def test_benchmark_json_has_reduction_metrics():
+    result = benchmark_position(standard_positions()[1], depth=2)
+    payload = result.to_dict()
+
+    assert "node_reduction_percent" in payload
+    assert payload["depth"] == 2
+    assert payload["minimax"]["move"] == payload["alpha_beta"]["move"]
+
+
+def test_standard_positions_cover_legal_attack_defense_and_midgame_cases():
+    positions = standard_positions()
+
+    assert [position.name for position in positions] == [
+        "immediate_attack",
+        "forced_defense",
+        "midgame_branching",
+    ]
+    for position in positions:
+        state = position.create_state()
+        assert state.result is GameResult.IN_PROGRESS
+        assert len(state.board.moves) == len(position.moves)
+
+
+def test_tactical_positions_represent_a_real_win_and_a_real_block():
+    attack, defense, _ = standard_positions()
+    attack_result = benchmark_position(attack, depth=2)
+    defense_result = benchmark_position(defense, depth=2)
+
+    attack_state = attack.create_state()
+    attack_state.make_move(*attack_result.alpha_beta_move)
+
+    assert attack_state.result is GameResult.X_WINS
+    assert defense_result.alpha_beta_move == (4, 4)
+
+
+def test_run_benchmarks_accounts_for_every_fixed_position():
+    results = run_benchmarks(depth=1)
+
+    assert len(results) == len(standard_positions()) == 3
+    assert all(result.minimax_move == result.alpha_beta_move for result in results)
+    assert all(result.minimax_score == result.alpha_beta_score for result in results)
+
+
+def test_run_benchmarks_defaults_to_the_configured_search_depth():
+    results = run_benchmarks()
+
+    assert len(results) == 3
+    assert {result.depth for result in results} == {3}
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"depth": 0}, "depth"),
+        ({"radius": 0}, "radius"),
+        ({"top_k": True}, "top_k"),
+    ],
+)
+def test_benchmark_rejects_invalid_search_configuration(kwargs, message):
+    defaults = {"depth": 1, "radius": 2, "top_k": 8}
+    defaults.update(kwargs)
+
+    with pytest.raises(ValueError, match=message):
+        benchmark_position(standard_positions()[0], **defaults)
+
+
+def test_benchmark_cli_emits_json_and_writes_the_same_report(tmp_path, capsys):
+    output = tmp_path / "benchmark.json"
+
+    assert main(["--depth", "1", "--output", str(output)]) == 0
+    captured = capsys.readouterr()
+    stdout_payload = json.loads(captured.out)
+
+    assert stdout_payload == json.loads(output.read_text(encoding="utf-8"))
+    assert len(stdout_payload["positions"]) == 3
+    assert "node reduction" in captured.err.lower()
+
+
+@pytest.mark.parametrize(
+    ("module", "arguments"),
+    [
+        (
+            "analytics.evaluation",
+            [
+                "--agent-a",
+                "easy",
+                "--agent-b",
+                "medium",
+                "--games",
+                "1",
+                "--size",
+                "5",
+                "--seed",
+                "7",
+                "--move-cap",
+                "1",
+            ],
+        ),
+        ("analytics.benchmark", ["--depth", "1"]),
+    ],
+)
+def test_module_cli_stdout_is_strict_json_without_runtime_warning(module, arguments):
+    completed = subprocess.run(
+        [sys.executable, "-m", module, *arguments],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0
+    assert "RuntimeWarning" not in completed.stderr
+    assert json.loads(completed.stdout)["schema_version"] == 1
