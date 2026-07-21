@@ -61,7 +61,7 @@ Dependencies point toward the domain: `ui` may use `analytics`, `ai`, and `game`
 | --- | --- | --- |
 | Easy | Uniform seeded random choice among nearby legal candidates; its candidate list is still scored for the display. | Chebyshev radius 1; center opening on an empty board |
 | Medium | Immediate win, then immediate block, then the highest shared attack/defense heuristic with row-major tie-breaking. | Chebyshev radius 2; no tree search |
-| Hard | Fixed-depth Minimax with Alpha-Beta pruning, tactical ordering, and bounded branching. | Depth 3, radius 2, Top-K 8, no search deadline |
+| Hard | Fixed-depth Minimax with Alpha-Beta pruning, tactical ordering, and bounded branching. | Depth 3, radius 2, Top-K 8, 2-second cooperative deadline |
 | Expert | Alpha-Beta iterative deepening; publishes only the last fully completed depth and uses principal-variation ordering plus a transposition table. | Maximum depth 4, 3-second cooperative deadline, radius 2, Top-K schedule 4/6/8/10, table limit 50,000 |
 
 Plain Minimax is intentionally available to the benchmark but is not a fifth desktop difficulty.
@@ -92,7 +92,7 @@ Candidate generation considers empty cells within the configured Chebyshev radiu
 
 ## Search and transposition table
 
-Plain Minimax and Alpha-Beta share the same terminal scoring, leaf evaluator, candidate generation, tactical ordering, Top-K limits, and deterministic tie-breaking. Wins are adjusted by ply so search prefers faster wins and slower losses. Metrics count visited nodes and count a prune only when a cutoff actually skips at least one sibling.
+Plain Minimax and Alpha-Beta share the same terminal scoring, leaf evaluator, candidate generation, tactical Top-K membership, and deterministic tie-breaking. Traversal ordering can be disabled without changing that selected membership: the same tactical Top-K set is then visited row-major. Fixed-depth Alpha-Beta can independently enable the same bound-aware transposition table used by Expert. Wins are adjusted by ply so search prefers faster wins and slower losses. Metrics count visited nodes and count a prune only when a cutoff actually skips at least one sibling.
 
 Expert search iterates from depth 1 to 4 under one absolute `perf_counter()` deadline. An interrupted iteration is discarded; the last complete iteration remains visible. Cache keys contain immutable board cells, the player to move, and remaining depth. Entries record exact/lower/upper bounds and a best move. The FIFO-bounded table keeps deeper replacements and is cleared when the root position changes.
 
@@ -105,7 +105,9 @@ The analytics panel and optional board heatmap consume the immutable `AIDecision
 - principal variation;
 - the top five ranked candidate moves.
 
-Heatmap intensity is normalized from all candidate scores. The background coordinator tags work with a generation number; undo, restart, and setup changes invalidate older generations so a stale worker result cannot modify the new position.
+Heatmap intensity is normalized from all candidate scores. The background coordinator tags work with a generation number and gives bundled Hard/Expert searches a per-submission cancellation event. Undo, restart, setup changes, and AI-vs-AI pause signal and detach invalid work; the search checks the signal at its normal deadline checkpoints and its existing `finally` blocks restore the private search state. Stale results and errors are not surfaced, and a replacement generation can be queued immediately.
+
+Custom agents remain compatible when they only implement `choose_move(state)`. Such third-party callables are not cooperatively cancellable, so they can delay worker turnover and `close()` until their own call returns.
 
 ## Installation
 
@@ -151,7 +153,7 @@ python -m pytest -q
 python -m compileall -q game ai analytics ui main.py config.py
 ```
 
-The checked-in release verification is `274 passed`. CLI help is also smoke-tested for `main`, `analytics.evaluation`, and `analytics.benchmark`.
+There are 285 automated tests in the checked-in release. The checked-in release verification is `285 passed`. CLI help is also smoke-tested for `main`, `analytics.evaluation`, and `analytics.benchmark`.
 
 ## Seeded evaluation
 
@@ -176,21 +178,39 @@ Checked-in result in [`reports/evaluation.json`](reports/evaluation.json):
 python -m analytics.benchmark --depth 3 --output reports/benchmark.json
 ```
 
-The command rebuilds three legal 9 x 9 positions and runs no-deadline plain Minimax and Alpha-Beta with identical depth, radius, Top-K, and ordering. A move or score mismatch raises `SearchMismatchError`, returns a nonzero CLI status, and emits no success JSON.
+The command rebuilds three legal 9 x 9 positions and runs no-deadline plain Minimax and Alpha-Beta with identical depth, radius, Top-K, and ordering. It also runs controlled Alpha-Beta comparisons for tactical versus row-major traversal over the same Top-K membership, and for the fixed-depth transposition table off versus on. A move or score mismatch raises `SearchMismatchError`, returns a nonzero CLI status, and emits no success JSON.
 
 Checked-in result in [`reports/benchmark.json`](reports/benchmark.json), with moves shown as internal zero-based coordinates:
 
 | Position | Equal move | Equal score | Minimax nodes | Alpha-Beta nodes | AB prunes | Reduction | Minimax seconds | AB seconds |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Immediate attack | `[4, 1]` | 999999999.0 | 441 | 147 | 42 | 66.66666666666666% | 0.1320560999956797 | 0.12120399999548681 |
-| Forced defense | `[4, 4]` | 4859.65 | 529 | 155 | 54 | 70.69943289224952% | 0.1745625999974436 | 0.1611202999993111 |
-| Midgame branching | `[6, 6]` | -74.94999999999993 | 585 | 246 | 51 | 57.948717948717956% | 0.2933701000001747 | 0.2121575999990455 |
+| Immediate attack | `[4, 1]` | 999999999.0 | 441 | 147 | 42 | 66.66666666666666% | 0.13275280000380008 | 0.12185120000503957 |
+| Forced defense | `[4, 4]` | 4859.65 | 529 | 155 | 54 | 70.69943289224952% | 0.17453509999904782 | 0.14913930000329856 |
+| Midgame branching | `[6, 6]` | -74.94999999999993 | 585 | 246 | 51 | 57.948717948717956% | 0.26932490000035614 | 0.2160303999989992 |
 
 All three comparisons have equal moves and scores, and Alpha-Beta visits no more nodes than plain Minimax. Timing is informational rather than a correctness assertion.
 
+Controlled ordering comparison (Alpha-Beta, cache off, identical tactical Top-K membership):
+
+| Position | Row-major nodes / prunes / seconds | Tactical nodes / prunes / seconds | Equal move and score |
+| --- | ---: | ---: | --- |
+| Immediate attack | 352 / 42 / 0.1333745000010822 | 147 / 42 / 0.11735400000179652 | yes |
+| Forced defense | 422 / 36 / 0.16864869999699295 | 155 / 54 / 0.14840890000050422 | yes |
+| Midgame branching | 234 / 51 / 0.21378090000507655 | 246 / 51 / 0.21180180000374094 | yes |
+
+Controlled fixed-depth transposition-table comparison (Alpha-Beta, tactical ordering):
+
+| Position | Cache-off nodes / hits / seconds | Cache-on nodes / hits / seconds | Equal move and score |
+| --- | ---: | ---: | --- |
+| Immediate attack | 147 / 0 / 0.13211550000414718 | 147 / 9 / 0.11757600000419188 | yes |
+| Forced defense | 155 / 0 / 0.15097780000360217 | 155 / 12 / 0.1500104000006104 | yes |
+| Midgame branching | 246 / 0 / 0.2156500999990385 | 246 / 34 / 0.21515540000109468 | yes |
+
+These fixtures show real cache hits, while the node counter remains unchanged because a cache lookup is itself a visited node. Ordering helps two fixtures and costs 12 nodes in the third; the report records the measured result instead of assuming every optimization reduces nodes.
+
 ## Match logging schema
 
-Completed desktop matches append one UTF-8 JSON object per line to `artifacts/matches.jsonl` by default. Parent directories are created on demand. A logging failure is shown in the desktop status area and does not corrupt game state.
+Completed desktop matches append one UTF-8 JSON object per line to the ignored runtime path `logs/matches.jsonl` by default, so ordinary play does not dirty the Git worktree. Parent directories are created on demand. A logging failure is shown in the desktop status area and does not corrupt game state.
 
 Schema version 1 fields are:
 
@@ -222,7 +242,7 @@ python -m analytics.evaluation --agent-a easy --agent-b medium --games 20 --size
 
 - AI strength is bounded by pure-Python search, local heuristic knowledge, and conservative Top-K branching.
 - The single background thread preserves desktop responsiveness but does not provide CPU-parallel search.
-- Hard is fixed-depth with no deadline; Expert is deadline-bound and therefore machine-sensitive.
+- Hard is fixed-depth with a 2-second deadline; Expert is iterative and deadline-bound, so completed depth and time-based metrics can be machine-sensitive.
 - The heuristic explains local threats but is not a solved-game strategy.
 - The desktop setup exposes 15 x 15 and 20 x 20 boards only. Smaller boards are used by engine tests and analytics fixtures.
 - The release implements freestyle five-or-more only; tournament-specific forbidden moves and blocked-end variants are absent.

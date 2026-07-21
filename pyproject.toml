@@ -11,6 +11,10 @@ dependencies = ["pygame>=2.5,<3"]
 [project.optional-dependencies]
 dev = ["pytest>=8,<9"]
 
+[tool.setuptools]
+packages = ["game", "ai", "analytics", "ui"]
+py-modules = ["main", "config"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

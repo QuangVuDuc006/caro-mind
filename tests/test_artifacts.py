@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from config import DEFAULT_MATCH_LOG_PATH
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,6 +43,28 @@ def test_checked_in_benchmark_contract():
         assert position["minimax"]["move"] == position["alpha_beta"]["move"]
         assert position["minimax"]["score"] == position["alpha_beta"]["score"]
         assert position["alpha_beta"]["nodes"] <= position["minimax"]["nodes"]
+        assert "table_hits" in position["minimax"]
+        assert "table_hits" in position["alpha_beta"]
+    comparisons = report["controlled_comparisons"]
+    assert set(comparisons) == {"ordering", "transposition_table"}
+    for name, records in comparisons.items():
+        assert len(records) == 3
+        for record in records:
+            assert record["moves_match"] is True
+            assert record["scores_match"] is True
+            assert record["deadline_seconds"] is None
+            assert record["depth"] == 3
+            assert record["radius"] == 2
+            assert record["top_k"] == 8
+            for run_name in record["run_names"]:
+                assert set(record[run_name]) == {
+                    "move",
+                    "score",
+                    "nodes",
+                    "prunes",
+                    "table_hits",
+                    "elapsed_seconds",
+                }, name
 
 
 def test_checked_in_evaluation_contract():
@@ -62,5 +86,11 @@ def test_checked_in_demo_and_readme_release_contract():
     assert data[12:16] == b"IHDR"
     assert struct.unpack(">II", data[16:24]) == (1280, 800)
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "274 automated tests in the checked-in release" in readme
-    assert "checked-in release verification is `274 passed`" in readme
+    assert "285 automated tests in the checked-in release" in readme
+    assert "checked-in release verification is `285 passed`" in readme
+
+
+def test_default_match_log_is_ignored_runtime_output():
+    assert DEFAULT_MATCH_LOG_PATH == "logs/matches.jsonl"
+    gitignore = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
+    assert "logs/*.jsonl" in gitignore.splitlines()
