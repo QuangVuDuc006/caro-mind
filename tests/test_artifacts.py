@@ -1,4 +1,5 @@
 import json
+import re
 import struct
 from pathlib import Path
 
@@ -86,8 +87,22 @@ def test_checked_in_demo_and_readme_release_contract():
     assert data[12:16] == b"IHDR"
     assert struct.unpack(">II", data[16:24]) == (1280, 800)
     readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
-    assert "285 automated tests in the checked-in release" in readme
-    assert "checked-in release verification is `285 passed`" in readme
+    automated_test_claims = {
+        int(match.group(1))
+        for match in re.finditer(r"\b(\d+) automated tests\b", readme)
+    }
+    passed_claims = {
+        int(match.group(1))
+        for match in re.finditer(r"\b(\d+) passed\b", readme)
+    }
+
+    assert automated_test_claims == {285}
+    assert passed_claims == {285}
+    assert "non-time-limited Easy/Medium evaluations" in readme
+    assert "move sequences and outcomes are reproducible" in readme
+    assert "Hard (2-second) and Expert (3-second) evaluations" in readme
+    assert "depth, selected move, and outcome may vary" in readme
+    assert "Easy-vs-Medium evidence at seed 20260720 remains reproducible" in readme
 
 
 def test_default_match_log_is_ignored_runtime_output():
