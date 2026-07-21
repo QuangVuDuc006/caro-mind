@@ -127,7 +127,7 @@ python main.py
 python main.py --help
 ```
 
-All desktop options can be set at launch and then cycled in the setup panel:
+All desktop options can be set at launch. Mode, board size, human side, and difficulty can then be cycled in the setup panel; the seed is launch-only:
 
 ```powershell
 python main.py --size 20 --mode human_vs_ai --difficulty expert --side o --seed 9
