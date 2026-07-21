@@ -9,6 +9,7 @@ import analytics.benchmark as benchmark_module
 from analytics.benchmark import (
     SearchMismatchError,
     benchmark_position,
+    benchmark_search_optimizations,
     main,
     run_benchmarks,
     standard_positions,
@@ -74,6 +75,32 @@ def test_run_benchmarks_defaults_to_the_configured_search_depth():
     assert {result.depth for result in results} == {3}
 
 
+def test_controlled_optimization_benchmarks_are_populated_and_equivalent():
+    comparisons = benchmark_search_optimizations(
+        standard_positions()[2], depth=3, radius=2, top_k=8
+    )
+
+    assert set(comparisons) == {"ordering", "transposition_table"}
+    ordering = comparisons["ordering"]
+    cache = comparisons["transposition_table"]
+    assert ordering["unordered"]["move"] == ordering["tactical"]["move"]
+    assert ordering["unordered"]["score"] == ordering["tactical"]["score"]
+    assert cache["cache_off"]["move"] == cache["cache_on"]["move"]
+    assert cache["cache_off"]["score"] == cache["cache_on"]["score"]
+    for comparison in comparisons.values():
+        assert comparison["moves_match"] is True
+        assert comparison["scores_match"] is True
+        for run_name in comparison["run_names"]:
+            assert set(comparison[run_name]) == {
+                "move",
+                "score",
+                "nodes",
+                "prunes",
+                "table_hits",
+                "elapsed_seconds",
+            }
+
+
 def test_forced_move_and_score_mismatch_raises_search_mismatch(monkeypatch):
     class MismatchingAgent:
         def __init__(self, *, use_alpha_beta, **kwargs):
@@ -136,7 +163,13 @@ def test_benchmark_cli_emits_json_and_writes_the_same_report(tmp_path, capsys):
 
     assert stdout_payload == json.loads(output.read_text(encoding="utf-8"))
     assert len(stdout_payload["positions"]) == 3
+    assert len(stdout_payload["controlled_comparisons"]["ordering"]) == 3
+    assert len(
+        stdout_payload["controlled_comparisons"]["transposition_table"]
+    ) == 3
     assert "node reduction" in captured.err.lower()
+    assert "ordering" in captured.err.lower()
+    assert "transposition table" in captured.err.lower()
 
 
 @pytest.mark.parametrize(

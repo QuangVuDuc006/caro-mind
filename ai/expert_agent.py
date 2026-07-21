@@ -133,7 +133,10 @@ class ExpertAgent(MinimaxAgent):
             if not root_scores:
                 break
             completed_candidates = tuple(
-                sorted(root_scores, key=lambda candidate: -candidate.score)
+                sorted(
+                    root_scores,
+                    key=lambda candidate: (-candidate.score, candidate.move),
+                )
             )
             chosen = completed_candidates[0]
             completed_depth = depth

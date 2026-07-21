@@ -33,6 +33,7 @@ class AIRequest:
     generation: int
     state: GameState
     agent: AIAgent
+    cancellation_event: Event
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +56,7 @@ class AICoordinator:
         self._lock = Lock()
         self._generation = 0
         self._future: Future[AIResult] | None = None
+        self._cancellation_event: Event | None = None
         self._closed = False
         self._shutdown_complete = Event()
 
@@ -83,7 +85,14 @@ class AICoordinator:
             if self._future is not None:
                 raise RuntimeError("an AI request is already pending")
             self._generation += 1
-            request = AIRequest(self._generation, private_state, agent)
+            cancellation_event = Event()
+            request = AIRequest(
+                self._generation,
+                private_state,
+                agent,
+                cancellation_event,
+            )
+            self._cancellation_event = cancellation_event
             self._future = self._executor.submit(self._run_request, request)
             return request.generation
 
@@ -95,6 +104,7 @@ class AICoordinator:
             if future is None or not future.done():
                 return None
             self._future = None
+            self._cancellation_event = None
         return future.result()
 
     def invalidate(self) -> int:
@@ -103,6 +113,14 @@ class AICoordinator:
         with self._lock:
             if not self._closed:
                 self._generation += 1
+            future = self._future
+            cancellation_event = self._cancellation_event
+            self._future = None
+            self._cancellation_event = None
+            if cancellation_event is not None:
+                cancellation_event.set()
+            if future is not None:
+                future.cancel()
             return self._generation
 
     def is_current(self, result: AIResult) -> bool:
@@ -117,6 +135,8 @@ class AICoordinator:
             if owns_shutdown:
                 self._closed = True
                 self._generation += 1
+                if self._cancellation_event is not None:
+                    self._cancellation_event.set()
         if not owns_shutdown:
             self._shutdown_complete.wait()
             return
@@ -128,7 +148,14 @@ class AICoordinator:
     @staticmethod
     def _run_request(request: AIRequest) -> AIResult:
         try:
-            decision = request.agent.choose_move(request.state)
+            cancellable = getattr(request.agent, "choose_move_cancellable", None)
+            if callable(cancellable):
+                decision = cancellable(
+                    request.state,
+                    request.cancellation_event,
+                )
+            else:
+                decision = request.agent.choose_move(request.state)
         except Exception as error:  # The error is data crossing the thread boundary.
             return AIResult(
                 generation=request.generation,

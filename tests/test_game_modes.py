@@ -33,13 +33,16 @@ class _BlockingAgent:
         self.move = move
         self.entered = Event()
         self.release = Event()
+        self.completed = Event()
         self.calls = 0
 
     def choose_move(self, state):
         self.calls += 1
         self.entered.set()
         assert self.release.wait(1.0)
-        return _decision(self.move)
+        decision = _decision(self.move)
+        self.completed.set()
+        return decision
 
 
 class _Logger:
@@ -127,7 +130,7 @@ def test_human_o_pending_undo_preserves_ai_opening_and_discards_response():
         assert controller.last_decision is None
 
         agent.release.set()
-        _wait_until(lambda: controller.coordinator.has_result)
+        assert agent.completed.wait(1.0)
         assert not controller.poll_ai_result()
         assert tuple(move.position for move in controller.state.board.moves) == ((7, 7),)
         assert controller.state.current_player == PLAYER_O
@@ -269,7 +272,7 @@ def test_restart_discards_a_stale_background_result():
         assert agent.entered.wait(1.0)
         controller.restart()
         agent.release.set()
-        _wait_until(lambda: controller.coordinator.has_result)
+        assert agent.completed.wait(1.0)
 
         assert not controller.poll_ai_result()
         assert controller.state.board.occupied_count == 0
@@ -295,7 +298,7 @@ def test_setup_change_discards_active_result_without_overwriting_new_setup():
             difficulty="medium",
         )
         agent.release.set()
-        _wait_until(lambda: controller.coordinator.has_result)
+        assert agent.completed.wait(1.0)
 
         assert not controller.poll_ai_result()
         assert controller.state.mode is GameMode.HUMAN_VS_AI
@@ -320,7 +323,7 @@ def test_pause_discards_active_result_without_changing_board_or_view():
         assert agent.entered.wait(1.0)
         controller.toggle_pause()
         agent.release.set()
-        _wait_until(lambda: controller.coordinator.has_result)
+        assert agent.completed.wait(1.0)
 
         assert not controller.poll_ai_result()
         assert controller.paused

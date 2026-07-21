@@ -13,6 +13,7 @@ from typing import Sequence
 from ai import BaseAgent, ExpertAgent, HeuristicAgent, MinimaxAgent, RandomAgent
 from ai.models import AIDecision
 from analytics.models import MatchRecord, PlayerDescriptor
+from config import HARD_TIME_LIMIT_SECONDS
 from game.constants import EMPTY, PLAYER_O, PLAYER_X
 from game.game_state import GameMode, GameResult, GameState
 
@@ -159,7 +160,7 @@ def create_agent(spec: str, *, seed: int | None = None) -> BaseAgent:
     if normalized == "medium":
         return HeuristicAgent()
     if normalized == "hard":
-        return MinimaxAgent(time_limit_seconds=None)
+        return MinimaxAgent(time_limit_seconds=HARD_TIME_LIMIT_SECONDS)
     return ExpertAgent()
 
 

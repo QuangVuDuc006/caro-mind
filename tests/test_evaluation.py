@@ -1,5 +1,8 @@
+from time import monotonic
+
 import pytest
 
+from ai.minimax_agent import MinimaxAgent
 from ai.models import AIDecision, SearchMetrics
 from analytics.evaluation import (
     EvaluationSummary,
@@ -8,8 +11,9 @@ from analytics.evaluation import (
     run_evaluation,
     run_match,
 )
+from config import HARD_TIME_LIMIT_SECONDS
 from game.constants import PLAYER_O, PLAYER_X
-from game.game_state import GameResult
+from game.game_state import GameResult, GameState
 
 
 class _ScriptedAgent:
@@ -145,6 +149,34 @@ def test_decision_metric_averages_use_every_recorded_decision_exactly():
 def test_agent_factory_rejects_unknown_specification():
     with pytest.raises(ValueError, match="unknown agent"):
         create_agent("clever", seed=1)
+
+
+def test_shared_factory_configures_hard_with_desktop_deadline():
+    agent = create_agent("hard", seed=1)
+
+    assert isinstance(agent, MinimaxAgent)
+    assert agent.time_limit_seconds == HARD_TIME_LIMIT_SECONDS == 2.0
+
+
+def test_dense_supported_hard_search_returns_inside_broad_deadline_margin():
+    state = GameState(size=15)
+    for row in range(state.board.size):
+        for column in range(state.board.size):
+            if state.board.occupied_count == 30:
+                break
+            state.make_move(row, column)
+            if state.result is not GameResult.IN_PROGRESS:
+                state.undo_move()
+        if state.board.occupied_count == 30:
+            break
+    assert state.board.occupied_count == 30
+
+    started = monotonic()
+    decision = create_agent("hard", seed=1).choose_move(state)
+    elapsed = monotonic() - started
+
+    assert decision.move is not None
+    assert elapsed < HARD_TIME_LIMIT_SECONDS + 1.5
 
 
 class _OutOfBoundsAgent:

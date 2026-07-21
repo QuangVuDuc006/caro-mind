@@ -97,6 +97,51 @@ def test_alpha_beta_matches_plain_minimax():
     assert pruned_decision.metrics.nodes <= plain_decision.metrics.nodes
 
 
+def test_disabled_traversal_ordering_preserves_tactical_top_k_membership():
+    state = comparison_state()
+    tactical = MinimaxAgent(depth=2, top_k=6, use_move_ordering=True)
+    row_major = MinimaxAgent(depth=2, top_k=6, use_move_ordering=False)
+
+    tactical_moves = tactical._moves_for_search(
+        state,
+        None,
+        depth_remaining=2,
+        preferred_move=None,
+    )
+    row_major_moves = row_major._moves_for_search(
+        state,
+        None,
+        depth_remaining=2,
+        preferred_move=None,
+    )
+
+    assert set(row_major_moves) == set(tactical_moves)
+    assert row_major_moves == sorted(row_major_moves)
+    assert tactical_moves != row_major_moves
+
+
+def test_fixed_depth_alpha_beta_transposition_toggle_preserves_result():
+    state = comparison_state()
+    common = {
+        "depth": 3,
+        "use_alpha_beta": True,
+        "top_k": 6,
+        "time_limit_seconds": None,
+    }
+
+    cache_off = MinimaxAgent(
+        use_transposition_table=False, **common
+    ).choose_move(state)
+    cache_on = MinimaxAgent(
+        use_transposition_table=True, **common
+    ).choose_move(state)
+
+    assert cache_on.move == cache_off.move
+    assert cache_on.evaluation == cache_off.evaluation
+    assert cache_off.metrics.table_hits == 0
+    assert cache_on.metrics.table_hits > 0
+
+
 def test_search_does_not_mutate_input_state():
     state = comparison_state()
     before = state.snapshot()
@@ -141,6 +186,9 @@ def test_terminal_state_returns_an_empty_decision():
         ({"depth": 0}, "depth"),
         ({"depth": True}, "depth"),
         ({"use_alpha_beta": 1}, "use_alpha_beta"),
+        ({"use_move_ordering": 1}, "use_move_ordering"),
+        ({"use_transposition_table": 1}, "use_transposition_table"),
+        ({"transposition_table_size": 0}, "transposition_table_size"),
         ({"radius": 0}, "radius"),
         ({"top_k": 0}, "top_k"),
         ({"top_k": True}, "top_k"),

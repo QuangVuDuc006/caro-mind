@@ -1,7 +1,9 @@
 """Deterministic fixed-depth Minimax with optional Alpha-Beta pruning."""
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from math import inf, isfinite
+from threading import Event
 from time import perf_counter
 
 from config import (
@@ -22,7 +24,13 @@ Move = tuple[int, int]
 
 
 class _SearchTimeout(Exception):
-    """Internal cooperative deadline signal."""
+    """Internal cooperative deadline or cancellation signal."""
+
+
+_SEARCH_CANCELLATION: ContextVar[Event | None] = ContextVar(
+    "caromind_search_cancellation",
+    default=None,
+)
 
 
 @dataclass(slots=True)
@@ -42,11 +50,24 @@ class MinimaxAgent(BaseAgent):
         radius: int = HARD_CANDIDATE_RADIUS,
         top_k: int = HARD_SEARCH_TOP_K,
         time_limit_seconds: float | None = None,
+        use_move_ordering: bool = True,
+        use_transposition_table: bool = False,
+        transposition_table_size: int = 50_000,
     ) -> None:
         if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
             raise ValueError("depth must be a positive integer")
         if not isinstance(use_alpha_beta, bool):
             raise ValueError("use_alpha_beta must be a boolean")
+        if not isinstance(use_move_ordering, bool):
+            raise ValueError("use_move_ordering must be a boolean")
+        if not isinstance(use_transposition_table, bool):
+            raise ValueError("use_transposition_table must be a boolean")
+        if (
+            isinstance(transposition_table_size, bool)
+            or not isinstance(transposition_table_size, int)
+            or transposition_table_size < 1
+        ):
+            raise ValueError("transposition_table_size must be a positive integer")
         if isinstance(radius, bool) or not isinstance(radius, int) or radius < 1:
             raise ValueError("radius must be a positive integer")
         if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
@@ -71,6 +92,22 @@ class MinimaxAgent(BaseAgent):
         self.radius = radius
         self.top_k = top_k
         self.time_limit_seconds = normalized_time_limit
+        self.use_move_ordering = use_move_ordering
+        self.use_transposition_table = use_transposition_table
+        self.transposition_table_size = transposition_table_size
+
+    def choose_move_cancellable(
+        self,
+        state: GameState,
+        cancellation_event: Event,
+    ) -> AIDecision:
+        """Search with a coordinator-owned cooperative cancellation signal."""
+
+        token = _SEARCH_CANCELLATION.set(cancellation_event)
+        try:
+            return self.choose_move(state)
+        finally:
+            _SEARCH_CANCELLATION.reset(token)
 
     def choose_move(self, state: GameState) -> AIDecision:
         started = perf_counter()
@@ -109,6 +146,11 @@ class MinimaxAgent(BaseAgent):
         stats = _SearchStats()
         root_scores: list[CandidateScore] = []
         root_variations: dict[Move, tuple[Move, ...]] = {}
+        table = (
+            TranspositionTable(self.transposition_table_size)
+            if self.use_transposition_table
+            else None
+        )
 
         completed_depth = 0
         try:
@@ -123,6 +165,7 @@ class MinimaxAgent(BaseAgent):
                 stats=stats,
                 root_scores=root_scores,
                 root_variations=root_variations,
+                table=table,
             )
             completed_depth = self.depth
         except _SearchTimeout:
@@ -136,7 +179,10 @@ class MinimaxAgent(BaseAgent):
 
         if root_scores:
             ranked_candidates = tuple(
-                sorted(root_scores, key=lambda candidate: -candidate.score)
+                sorted(
+                    root_scores,
+                    key=lambda candidate: (-candidate.score, candidate.move),
+                )
             )
             move = ranked_candidates[0].move
             evaluation = ranked_candidates[0].score
@@ -154,6 +200,7 @@ class MinimaxAgent(BaseAgent):
                 depth=completed_depth,
                 nodes=stats.nodes,
                 prunes=stats.prunes,
+                table_hits=stats.table_hits,
                 elapsed_seconds=perf_counter() - started,
             ),
             principal_variation=principal_variation,
@@ -379,7 +426,10 @@ class MinimaxAgent(BaseAgent):
             )
             self._check_deadline(deadline)
         scored.sort(key=lambda candidate: (-candidate.score, candidate.move))
-        return [candidate.move for candidate in scored[: self.top_k]]
+        selected = [candidate.move for candidate in scored[: self.top_k]]
+        if not self.use_move_ordering:
+            selected.sort()
+        return selected
 
     @staticmethod
     def _terminal_score(
@@ -396,6 +446,9 @@ class MinimaxAgent(BaseAgent):
 
     @staticmethod
     def _check_deadline(deadline: float | None) -> None:
+        cancellation = _SEARCH_CANCELLATION.get()
+        if cancellation is not None and cancellation.is_set():
+            raise _SearchTimeout
         if deadline is not None and perf_counter() >= deadline:
             raise _SearchTimeout
 

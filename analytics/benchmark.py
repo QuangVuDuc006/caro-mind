@@ -46,6 +46,7 @@ class BenchmarkResult:
 
     position: str
     description: str
+    source_position: BenchmarkPosition
     depth: int
     radius: int
     top_k: int
@@ -53,11 +54,13 @@ class BenchmarkResult:
     minimax_score: float
     minimax_nodes: int
     minimax_prunes: int
+    minimax_table_hits: int
     minimax_seconds: float
     alpha_beta_move: Move
     alpha_beta_score: float
     alpha_beta_nodes: int
     alpha_beta_prunes: int
+    alpha_beta_table_hits: int
     alpha_beta_seconds: float
 
     @property
@@ -86,6 +89,7 @@ class BenchmarkResult:
                 "score": self.minimax_score,
                 "nodes": self.minimax_nodes,
                 "prunes": self.minimax_prunes,
+                "table_hits": self.minimax_table_hits,
                 "elapsed_seconds": self.minimax_seconds,
             },
             "alpha_beta": {
@@ -93,6 +97,7 @@ class BenchmarkResult:
                 "score": self.alpha_beta_score,
                 "nodes": self.alpha_beta_nodes,
                 "prunes": self.alpha_beta_prunes,
+                "table_hits": self.alpha_beta_table_hits,
                 "elapsed_seconds": self.alpha_beta_seconds,
             },
             "node_reduction": self.node_reduction,
@@ -191,6 +196,7 @@ def benchmark_position(
     return BenchmarkResult(
         position=position.name,
         description=position.description,
+        source_position=position,
         depth=depth,
         radius=radius,
         top_k=top_k,
@@ -198,13 +204,136 @@ def benchmark_position(
         minimax_score=minimax.evaluation,
         minimax_nodes=minimax.metrics.nodes,
         minimax_prunes=minimax.metrics.prunes,
+        minimax_table_hits=minimax.metrics.table_hits,
         minimax_seconds=minimax.metrics.elapsed_seconds,
         alpha_beta_move=alpha_beta.move,
         alpha_beta_score=alpha_beta.evaluation,
         alpha_beta_nodes=alpha_beta.metrics.nodes,
         alpha_beta_prunes=alpha_beta.metrics.prunes,
+        alpha_beta_table_hits=alpha_beta.metrics.table_hits,
         alpha_beta_seconds=alpha_beta.metrics.elapsed_seconds,
     )
+
+
+def benchmark_search_optimizations(
+    position: BenchmarkPosition,
+    *,
+    depth: int,
+    radius: int = HARD_CANDIDATE_RADIUS,
+    top_k: int = HARD_SEARCH_TOP_K,
+) -> dict[str, dict[str, object]]:
+    """Compare ordering and fixed-depth Alpha-Beta caching one toggle at a time."""
+
+    if not isinstance(position, BenchmarkPosition):
+        raise ValueError("position must be a BenchmarkPosition")
+    _positive_integer("depth", depth)
+    _positive_integer("radius", radius)
+    _positive_integer("top_k", top_k)
+    common = {
+        "depth": depth,
+        "use_alpha_beta": True,
+        "radius": radius,
+        "top_k": top_k,
+        "time_limit_seconds": None,
+    }
+    unordered = MinimaxAgent(
+        use_move_ordering=False,
+        use_transposition_table=False,
+        **common,
+    ).choose_move(position.create_state())
+    tactical = MinimaxAgent(
+        use_move_ordering=True,
+        use_transposition_table=False,
+        **common,
+    ).choose_move(position.create_state())
+    cache_off = MinimaxAgent(
+        use_move_ordering=True,
+        use_transposition_table=False,
+        **common,
+    ).choose_move(position.create_state())
+    cache_on = MinimaxAgent(
+        use_move_ordering=True,
+        use_transposition_table=True,
+        **common,
+    ).choose_move(position.create_state())
+
+    return {
+        "ordering": _controlled_comparison(
+            position,
+            depth=depth,
+            radius=radius,
+            top_k=top_k,
+            comparison="move_ordering",
+            first_name="unordered",
+            first=unordered,
+            second_name="tactical",
+            second=tactical,
+            fixed={"alpha_beta": True, "transposition_table": False},
+        ),
+        "transposition_table": _controlled_comparison(
+            position,
+            depth=depth,
+            radius=radius,
+            top_k=top_k,
+            comparison="transposition_table",
+            first_name="cache_off",
+            first=cache_off,
+            second_name="cache_on",
+            second=cache_on,
+            fixed={"alpha_beta": True, "ordering": "tactical"},
+        ),
+    }
+
+
+def _controlled_comparison(
+    position: BenchmarkPosition,
+    *,
+    depth: int,
+    radius: int,
+    top_k: int,
+    comparison: str,
+    first_name: str,
+    first,
+    second_name: str,
+    second,
+    fixed: dict[str, object],
+) -> dict[str, object]:
+    if first.move is None or second.move is None:
+        raise SearchMismatchError(
+            f"{position.name} {comparison}: search returned no legal move"
+        )
+    if first.move != second.move or first.evaluation != second.evaluation:
+        raise SearchMismatchError(
+            f"{position.name} {comparison}: {first_name} returned "
+            f"{first.move}/{first.evaluation} but {second_name} returned "
+            f"{second.move}/{second.evaluation}"
+        )
+    return {
+        "position": position.name,
+        "description": position.description,
+        "comparison": comparison,
+        "depth": depth,
+        "radius": radius,
+        "top_k": top_k,
+        "deadline_seconds": None,
+        "fixed": fixed,
+        "run_names": [first_name, second_name],
+        "moves_match": True,
+        "scores_match": True,
+        first_name: _decision_metrics(first),
+        second_name: _decision_metrics(second),
+    }
+
+
+def _decision_metrics(decision) -> dict[str, object]:
+    return {
+        "move": list(decision.move),
+        "score": decision.evaluation,
+        "nodes": decision.metrics.nodes,
+        "prunes": decision.metrics.prunes,
+        "table_hits": decision.metrics.table_hits,
+        "elapsed_seconds": decision.metrics.elapsed_seconds,
+    }
 
 
 def run_benchmarks(
@@ -238,6 +367,19 @@ def benchmark_report(
         for result in captured
     ):
         raise ValueError("benchmark results must share one search configuration")
+    controlled: dict[str, list[dict[str, object]]] = {
+        "ordering": [],
+        "transposition_table": [],
+    }
+    for result in captured:
+        comparisons = benchmark_search_optimizations(
+            result.source_position,
+            depth=result.depth,
+            radius=result.radius,
+            top_k=result.top_k,
+        )
+        for name in controlled:
+            controlled[name].append(comparisons[name])
     return {
         "schema_version": 1,
         "report_type": "search_benchmark",
@@ -257,17 +399,15 @@ def benchmark_report(
             ),
             "timing_is_informational": True,
         },
-        "optional_comparisons": {
-            "ordering": "not run: ordering is shared and has no public toggle",
-            "transposition_table": (
-                "not run: Expert also changes iterative-deepening and deadline semantics"
-            ),
-        },
+        "controlled_comparisons": controlled,
         "positions": [result.to_dict() for result in captured],
     }
 
 
-def format_results(results: Iterable[BenchmarkResult]) -> str:
+def format_results(
+    results: Iterable[BenchmarkResult],
+    controlled_comparisons: dict[str, list[dict[str, object]]] | None = None,
+) -> str:
     """Return a readable comparison table for stderr/terminal display."""
     captured = tuple(results)
     lines = [
@@ -286,7 +426,31 @@ def format_results(results: Iterable[BenchmarkResult]) -> str:
             f"  time: minimax={result.minimax_seconds:.6f}s  "
             f"alpha-beta={result.alpha_beta_seconds:.6f}s"
         )
+    if controlled_comparisons is not None:
+        lines.extend(("", "Controlled move-ordering comparison"))
+        lines.extend(
+            _format_controlled_record(record)
+            for record in controlled_comparisons["ordering"]
+        )
+        lines.extend(("", "Controlled transposition table comparison"))
+        lines.extend(
+            _format_controlled_record(record)
+            for record in controlled_comparisons["transposition_table"]
+        )
     return "\n".join(lines)
+
+
+def _format_controlled_record(record: dict[str, object]) -> str:
+    first_name, second_name = record["run_names"]
+    first = record[first_name]
+    second = record[second_name]
+    return (
+        f"{record['position']:<20} {first_name}={first['nodes']} nodes/"
+        f"{first['prunes']} prunes/{first['table_hits']} hits/"
+        f"{first['elapsed_seconds']:.6f}s  {second_name}={second['nodes']} nodes/"
+        f"{second['prunes']} prunes/{second['table_hits']} hits/"
+        f"{second['elapsed_seconds']:.6f}s  equal move/score"
+    )
 
 
 def _positive_integer(name: str, value: object) -> int:
@@ -317,7 +481,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         payload = benchmark_report(results)
         if args.output is not None:
             _write_json(args.output, payload)
-        print(format_results(results), file=sys.stderr)
+        print(
+            format_results(results, payload["controlled_comparisons"]),
+            file=sys.stderr,
+        )
         print(json.dumps(payload, sort_keys=True, allow_nan=False))
     except (OSError, ValueError, SearchMismatchError) as error:
         print(f"benchmark failed: {error}", file=sys.stderr)
@@ -335,6 +502,7 @@ __all__ = [
     "SearchMismatchError",
     "benchmark_position",
     "benchmark_report",
+    "benchmark_search_optimizations",
     "format_results",
     "main",
     "run_benchmarks",

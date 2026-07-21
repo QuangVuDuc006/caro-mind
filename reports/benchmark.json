@@ -6,39 +6,289 @@
     "radius": 2,
     "top_k": 8
   },
+  "controlled_comparisons": {
+    "ordering": [
+      {
+        "comparison": "move_ordering",
+        "deadline_seconds": null,
+        "depth": 3,
+        "description": "X has an immediate horizontal winning move.",
+        "fixed": {
+          "alpha_beta": true,
+          "transposition_table": false
+        },
+        "moves_match": true,
+        "position": "immediate_attack",
+        "radius": 2,
+        "run_names": [
+          "unordered",
+          "tactical"
+        ],
+        "scores_match": true,
+        "tactical": {
+          "elapsed_seconds": 0.11735400000179652,
+          "move": [
+            4,
+            1
+          ],
+          "nodes": 147,
+          "prunes": 42,
+          "score": 999999999.0,
+          "table_hits": 0
+        },
+        "top_k": 8,
+        "unordered": {
+          "elapsed_seconds": 0.1333745000010822,
+          "move": [
+            4,
+            1
+          ],
+          "nodes": 352,
+          "prunes": 42,
+          "score": 999999999.0,
+          "table_hits": 0
+        }
+      },
+      {
+        "comparison": "move_ordering",
+        "deadline_seconds": null,
+        "depth": 3,
+        "description": "X must stop O's immediate horizontal win.",
+        "fixed": {
+          "alpha_beta": true,
+          "transposition_table": false
+        },
+        "moves_match": true,
+        "position": "forced_defense",
+        "radius": 2,
+        "run_names": [
+          "unordered",
+          "tactical"
+        ],
+        "scores_match": true,
+        "tactical": {
+          "elapsed_seconds": 0.14840890000050422,
+          "move": [
+            4,
+            4
+          ],
+          "nodes": 155,
+          "prunes": 54,
+          "score": 4859.65,
+          "table_hits": 0
+        },
+        "top_k": 8,
+        "unordered": {
+          "elapsed_seconds": 0.16864869999699295,
+          "move": [
+            4,
+            4
+          ],
+          "nodes": 422,
+          "prunes": 36,
+          "score": 4859.65,
+          "table_hits": 0
+        }
+      },
+      {
+        "comparison": "move_ordering",
+        "deadline_seconds": null,
+        "depth": 3,
+        "description": "An asymmetric midgame with several plausible continuations.",
+        "fixed": {
+          "alpha_beta": true,
+          "transposition_table": false
+        },
+        "moves_match": true,
+        "position": "midgame_branching",
+        "radius": 2,
+        "run_names": [
+          "unordered",
+          "tactical"
+        ],
+        "scores_match": true,
+        "tactical": {
+          "elapsed_seconds": 0.21180180000374094,
+          "move": [
+            6,
+            6
+          ],
+          "nodes": 246,
+          "prunes": 51,
+          "score": -74.94999999999993,
+          "table_hits": 0
+        },
+        "top_k": 8,
+        "unordered": {
+          "elapsed_seconds": 0.21378090000507655,
+          "move": [
+            6,
+            6
+          ],
+          "nodes": 234,
+          "prunes": 51,
+          "score": -74.94999999999993,
+          "table_hits": 0
+        }
+      }
+    ],
+    "transposition_table": [
+      {
+        "cache_off": {
+          "elapsed_seconds": 0.13211550000414718,
+          "move": [
+            4,
+            1
+          ],
+          "nodes": 147,
+          "prunes": 42,
+          "score": 999999999.0,
+          "table_hits": 0
+        },
+        "cache_on": {
+          "elapsed_seconds": 0.11757600000419188,
+          "move": [
+            4,
+            1
+          ],
+          "nodes": 147,
+          "prunes": 42,
+          "score": 999999999.0,
+          "table_hits": 9
+        },
+        "comparison": "transposition_table",
+        "deadline_seconds": null,
+        "depth": 3,
+        "description": "X has an immediate horizontal winning move.",
+        "fixed": {
+          "alpha_beta": true,
+          "ordering": "tactical"
+        },
+        "moves_match": true,
+        "position": "immediate_attack",
+        "radius": 2,
+        "run_names": [
+          "cache_off",
+          "cache_on"
+        ],
+        "scores_match": true,
+        "top_k": 8
+      },
+      {
+        "cache_off": {
+          "elapsed_seconds": 0.15097780000360217,
+          "move": [
+            4,
+            4
+          ],
+          "nodes": 155,
+          "prunes": 54,
+          "score": 4859.65,
+          "table_hits": 0
+        },
+        "cache_on": {
+          "elapsed_seconds": 0.1500104000006104,
+          "move": [
+            4,
+            4
+          ],
+          "nodes": 155,
+          "prunes": 54,
+          "score": 4859.65,
+          "table_hits": 12
+        },
+        "comparison": "transposition_table",
+        "deadline_seconds": null,
+        "depth": 3,
+        "description": "X must stop O's immediate horizontal win.",
+        "fixed": {
+          "alpha_beta": true,
+          "ordering": "tactical"
+        },
+        "moves_match": true,
+        "position": "forced_defense",
+        "radius": 2,
+        "run_names": [
+          "cache_off",
+          "cache_on"
+        ],
+        "scores_match": true,
+        "top_k": 8
+      },
+      {
+        "cache_off": {
+          "elapsed_seconds": 0.2156500999990385,
+          "move": [
+            6,
+            6
+          ],
+          "nodes": 246,
+          "prunes": 51,
+          "score": -74.94999999999993,
+          "table_hits": 0
+        },
+        "cache_on": {
+          "elapsed_seconds": 0.21515540000109468,
+          "move": [
+            6,
+            6
+          ],
+          "nodes": 246,
+          "prunes": 51,
+          "score": -74.94999999999993,
+          "table_hits": 34
+        },
+        "comparison": "transposition_table",
+        "deadline_seconds": null,
+        "depth": 3,
+        "description": "An asymmetric midgame with several plausible continuations.",
+        "fixed": {
+          "alpha_beta": true,
+          "ordering": "tactical"
+        },
+        "moves_match": true,
+        "position": "midgame_branching",
+        "radius": 2,
+        "run_names": [
+          "cache_off",
+          "cache_on"
+        ],
+        "scores_match": true,
+        "top_k": 8
+      }
+    ]
+  },
   "correctness": {
     "moves_match": true,
     "scores_match": true,
     "timing_is_informational": true
   },
-  "optional_comparisons": {
-    "ordering": "not run: ordering is shared and has no public toggle",
-    "transposition_table": "not run: Expert also changes iterative-deepening and deadline semantics"
-  },
   "positions": [
     {
       "alpha_beta": {
-        "elapsed_seconds": 0.12120399999548681,
+        "elapsed_seconds": 0.12185120000503957,
         "move": [
           4,
           1
         ],
         "nodes": 147,
         "prunes": 42,
-        "score": 999999999.0
+        "score": 999999999.0,
+        "table_hits": 0
       },
       "deadline_seconds": null,
       "depth": 3,
       "description": "X has an immediate horizontal winning move.",
       "minimax": {
-        "elapsed_seconds": 0.1320560999956797,
+        "elapsed_seconds": 0.13275280000380008,
         "move": [
           4,
           1
         ],
         "nodes": 441,
         "prunes": 0,
-        "score": 999999999.0
+        "score": 999999999.0,
+        "table_hits": 0
       },
       "moves_match": true,
       "node_reduction": 294,
@@ -51,27 +301,29 @@
     },
     {
       "alpha_beta": {
-        "elapsed_seconds": 0.1611202999993111,
+        "elapsed_seconds": 0.14913930000329856,
         "move": [
           4,
           4
         ],
         "nodes": 155,
         "prunes": 54,
-        "score": 4859.65
+        "score": 4859.65,
+        "table_hits": 0
       },
       "deadline_seconds": null,
       "depth": 3,
       "description": "X must stop O's immediate horizontal win.",
       "minimax": {
-        "elapsed_seconds": 0.1745625999974436,
+        "elapsed_seconds": 0.17453509999904782,
         "move": [
           4,
           4
         ],
         "nodes": 529,
         "prunes": 0,
-        "score": 4859.65
+        "score": 4859.65,
+        "table_hits": 0
       },
       "moves_match": true,
       "node_reduction": 374,
@@ -84,27 +336,29 @@
     },
     {
       "alpha_beta": {
-        "elapsed_seconds": 0.2121575999990455,
+        "elapsed_seconds": 0.2160303999989992,
         "move": [
           6,
           6
         ],
         "nodes": 246,
         "prunes": 51,
-        "score": -74.94999999999993
+        "score": -74.94999999999993,
+        "table_hits": 0
       },
       "deadline_seconds": null,
       "depth": 3,
       "description": "An asymmetric midgame with several plausible continuations.",
       "minimax": {
-        "elapsed_seconds": 0.2933701000001747,
+        "elapsed_seconds": 0.26932490000035614,
         "move": [
           6,
           6
         ],
         "nodes": 585,
         "prunes": 0,
-        "score": -74.94999999999993
+        "score": -74.94999999999993,
+        "table_hits": 0
       },
       "moves_match": true,
       "node_reduction": 339,

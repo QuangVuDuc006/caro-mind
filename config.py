@@ -13,7 +13,7 @@ TARGET_FPS = 60
 AI_DIFFICULTIES = ("easy", "medium", "hard", "expert")
 DEFAULT_AI_DIFFICULTY = "medium"
 DEFAULT_HUMAN_SIDE = "x"
-DEFAULT_MATCH_LOG_PATH = "artifacts/matches.jsonl"
+DEFAULT_MATCH_LOG_PATH = "logs/matches.jsonl"
 
 # Explainable AI evaluation weights. Terminal values deliberately dominate the
 # maximum possible sum of non-terminal patterns on a supported board.
@@ -39,6 +39,7 @@ MEDIUM_CANDIDATE_RADIUS = 2
 HARD_SEARCH_DEPTH = 3
 HARD_CANDIDATE_RADIUS = 2
 HARD_SEARCH_TOP_K = 8
+HARD_TIME_LIMIT_SECONDS = 2.0
 
 EXPERT_SEARCH_MAX_DEPTH = 4
 EXPERT_TIME_LIMIT_SECONDS = 3.0
