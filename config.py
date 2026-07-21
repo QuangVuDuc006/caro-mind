@@ -10,6 +10,11 @@ DEFAULT_WINDOW_SIZE = (1180, 760)
 MIN_WINDOW_SIZE = (880, 600)
 TARGET_FPS = 60
 
+AI_DIFFICULTIES = ("easy", "medium", "hard", "expert")
+DEFAULT_AI_DIFFICULTY = "medium"
+DEFAULT_HUMAN_SIDE = "x"
+DEFAULT_MATCH_LOG_PATH = "artifacts/matches.jsonl"
+
 # Explainable AI evaluation weights. Terminal values deliberately dominate the
 # maximum possible sum of non-terminal patterns on a supported board.
 WIN_SCORE = 1_000_000_000.0

@@ -13,6 +13,7 @@ TEXT_MUTED: Final[Color] = (151, 161, 175)
 ACCENT: Final[Color] = (238, 88, 68)
 ACCENT_HOVER: Final[Color] = (248, 108, 86)
 COOL: Final[Color] = (54, 116, 181)
+ERROR: Final[Color] = (244, 111, 104)
 
 BOARD: Final[Color] = (217, 187, 143)
 BOARD_EDGE: Final[Color] = (164, 130, 87)
