@@ -22,6 +22,14 @@ class PlayerDescriptor:
     name: str
     agent_name: str | None = None
 
+    def __post_init__(self) -> None:
+        if type(self.kind) is not str or not self.kind.strip():
+            raise ValueError("kind must be a non-empty string")
+        if type(self.name) is not str or not self.name.strip():
+            raise ValueError("name must be a non-empty string")
+        if self.agent_name is not None and type(self.agent_name) is not str:
+            raise ValueError("agent_name must be a string or None")
+
     def to_dict(self) -> dict[str, str | None]:
         """Return the JSON-compatible representation used by match records."""
         return {
@@ -37,7 +45,7 @@ class MatchRecord:
 
     schema_version: ClassVar[int] = 1
 
-    board_size: int | None
+    board_size: int
     player_x: PlayerDescriptor
     player_o: PlayerDescriptor
     result: str | GameResult
@@ -53,12 +61,18 @@ class MatchRecord:
     def __post_init__(self) -> None:
         if self.completed_at.tzinfo is None or self.completed_at.utcoffset() is None:
             raise ValueError("completed_at must be timezone-aware")
-        if self.board_size is not None and (
+        if (
             isinstance(self.board_size, bool)
             or not isinstance(self.board_size, int)
             or self.board_size < 1
         ):
-            raise ValueError("board_size must be a positive integer or None")
+            raise ValueError("board_size must be a positive integer")
+        if not isinstance(self.player_x, PlayerDescriptor):
+            raise ValueError("player_x must be a PlayerDescriptor")
+        if not isinstance(self.player_o, PlayerDescriptor):
+            raise ValueError("player_o must be a PlayerDescriptor")
+        if self.seed is not None and type(self.seed) is not int:
+            raise ValueError("seed must be an integer or None")
 
         result = self.result
         if isinstance(result, Enum):
@@ -131,7 +145,7 @@ def _nonnegative_integer(name: str, value: object) -> int:
     return value
 
 
-def _normalize_move(move: Coordinate | Move, board_size: int | None) -> Coordinate:
+def _normalize_move(move: Coordinate | Move, board_size: int) -> Coordinate:
     if isinstance(move, Move):
         row, column = move.row, move.col
     elif isinstance(move, tuple) and len(move) == 2:
@@ -146,7 +160,7 @@ def _normalize_move(move: Coordinate | Move, board_size: int | None) -> Coordina
         or not isinstance(column, int)
     ):
         raise ValueError("move coordinates must be integers")
-    if board_size is not None and not (
+    if not (
         0 <= row < board_size and 0 <= column < board_size
     ):
         raise ValueError("move coordinates must be within board_size")
