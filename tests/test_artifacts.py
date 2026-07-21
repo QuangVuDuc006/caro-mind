@@ -55,9 +55,12 @@ def test_checked_in_evaluation_contract():
     assert [game["agent_a_player"] for game in report["games"]] == [1, -1] * 10
 
 
-def test_checked_in_demo_is_a_1280_by_800_png():
+def test_checked_in_demo_and_readme_release_contract():
     data = (PROJECT_ROOT / "assets/demo.png").read_bytes()
 
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
     assert data[12:16] == b"IHDR"
     assert struct.unpack(">II", data[16:24]) == (1280, 800)
+    readme = (PROJECT_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "274 automated tests in the checked-in release" in readme
+    assert "checked-in release verification is `274 passed`" in readme
