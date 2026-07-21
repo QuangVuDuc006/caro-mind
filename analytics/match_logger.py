@@ -14,10 +14,10 @@ class JsonlMatchLogger:
 
     def append(self, record: MatchRecord) -> None:
         """Persist ``record`` as one UTF-8 JSON object followed by a newline."""
+        payload = json.dumps(record.to_dict(), ensure_ascii=False, allow_nan=False)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8", newline="\n") as output:
-            json.dump(record.to_dict(), output, ensure_ascii=False)
-            output.write("\n")
+            output.write(payload + "\n")
 
 
 __all__ = ["JsonlMatchLogger"]

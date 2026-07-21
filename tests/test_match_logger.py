@@ -1,11 +1,14 @@
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from enum import Enum
+from pathlib import Path
 
 import pytest
 
 from analytics.match_logger import JsonlMatchLogger
 from analytics.models import MatchRecord, PlayerDescriptor
+from game.game_state import GameState
 
 
 def sample_record(game_id: str = "first") -> MatchRecord:
@@ -89,3 +92,98 @@ def test_jsonl_logger_writes_unicode_without_ascii_escaping(tmp_path):
     logger.append(record)
 
     assert "Quang Nguyễn" in path.read_text(encoding="utf-8")
+
+
+def test_jsonl_logger_serializes_before_opening_existing_file(tmp_path, monkeypatch):
+    path = tmp_path / "matches.jsonl"
+    original_bytes = b'{"existing": true}\n'
+    path.write_bytes(original_bytes)
+    logger = JsonlMatchLogger(path)
+
+    class UnserializableRecord:
+        def to_dict(self):
+            return {"value": object()}
+
+    def fail_if_opened(*args, **kwargs):
+        raise AssertionError("destination must not open before serialization")
+
+    original_open = Path.open
+    monkeypatch.setattr(Path, "open", fail_if_opened)
+
+    with pytest.raises(TypeError):
+        logger.append(UnserializableRecord())
+
+    monkeypatch.setattr(Path, "open", original_open)
+    assert path.read_bytes() == original_bytes
+
+
+class _IntegerResult(Enum):
+    INVALID = 1
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("result", _IntegerResult.INVALID),
+        ("duration_seconds", float("nan")),
+        ("duration_seconds", True),
+        ("duration_seconds", -0.1),
+        ("ai_think_seconds", float("inf")),
+        ("ai_think_seconds", True),
+        ("ai_think_seconds", -0.1),
+        ("ai_nodes", -1),
+        ("ai_nodes", True),
+        ("ai_max_depth", -1),
+        ("ai_max_depth", True),
+    ],
+)
+def test_match_record_rejects_non_json_native_metrics(field, value):
+    values = {
+        "board_size": 15,
+        "player_x": PlayerDescriptor(kind="human", name="X"),
+        "player_o": PlayerDescriptor(kind="human", name="O"),
+        "result": "draw",
+    }
+    values[field] = value
+
+    with pytest.raises(ValueError):
+        MatchRecord(**values)
+
+
+@pytest.mark.parametrize(
+    "moves",
+    [
+        ((7.5, 7),),
+        (("7", 7),),
+        ((True, 7),),
+        ((7, 15),),
+        ((-1, 7),),
+        ([7, 7],),
+    ],
+)
+def test_match_record_rejects_non_coordinate_or_out_of_bounds_moves(moves):
+    with pytest.raises(ValueError):
+        MatchRecord(
+            board_size=15,
+            player_x=PlayerDescriptor(kind="human", name="X"),
+            player_o=PlayerDescriptor(kind="human", name="O"),
+            result="draw",
+            moves=moves,
+        )
+
+
+def test_match_record_normalizes_game_snapshot_moves():
+    state = GameState(size=9)
+    state.make_move(4, 4)
+    state.make_move(4, 5)
+
+    record = MatchRecord(
+        board_size=state.snapshot().size,
+        player_x=PlayerDescriptor(kind="human", name="X"),
+        player_o=PlayerDescriptor(kind="human", name="O"),
+        result="in_progress",
+        moves=state.snapshot().moves,
+    )
+
+    assert record.moves == ((4, 4), (4, 5))
+    assert record.to_dict()["moves"] == [[4, 4], [4, 5]]
