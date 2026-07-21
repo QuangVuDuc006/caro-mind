@@ -43,6 +43,25 @@ def test_no_nearby_candidates_fall_back_to_all_legal_empty_cells():
     assert generate_candidates(board, radius=1) == [(4, 4)]
 
 
+def test_zero_radius_exercises_the_all_legal_fallback():
+    board = Board(5)
+    board.make_move(2, 2, PLAYER_X)
+
+    candidates = generate_candidates(board, radius=0)
+
+    assert candidates == [
+        (row, col)
+        for row, cells in enumerate(board.cells)
+        for col, cell in enumerate(cells)
+        if cell == 0
+    ]
+
+
+def test_negative_radius_is_rejected():
+    with pytest.raises(ValueError, match="radius must be a non-negative integer"):
+        generate_candidates(Board(5), radius=-1)
+
+
 def test_decision_records_are_immutable_and_have_stable_defaults():
     metrics = SearchMetrics()
     decision = AIDecision(

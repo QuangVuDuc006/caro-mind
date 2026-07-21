@@ -67,3 +67,39 @@ def test_copy_preserves_terminal_state_and_is_independently_mutable():
     assert clone.board.size == 20
     assert clone.mode == GameMode.AI_VS_AI
     assert state.snapshot().moves[-1].position == (3, 4)
+
+
+def test_full_board_final_winning_move_takes_precedence_over_draw():
+    state = GameState(size=5)
+    final_position = (0, 4)
+    final_cells = (
+        (PLAYER_X, PLAYER_X, PLAYER_X, PLAYER_X, PLAYER_X),
+        (PLAYER_O, PLAYER_X, PLAYER_O, PLAYER_X, PLAYER_O),
+        (PLAYER_X, PLAYER_O, PLAYER_X, PLAYER_O, PLAYER_X),
+        (PLAYER_O, PLAYER_X, PLAYER_O, PLAYER_X, PLAYER_O),
+        (PLAYER_O, PLAYER_O, PLAYER_X, PLAYER_O, PLAYER_O),
+    )
+    x_positions = [
+        (row, col)
+        for row, cells in enumerate(final_cells)
+        for col, player in enumerate(cells)
+        if player == PLAYER_X and (row, col) != final_position
+    ]
+    o_positions = [
+        (row, col)
+        for row, cells in enumerate(final_cells)
+        for col, player in enumerate(cells)
+        if player == PLAYER_O
+    ]
+
+    for x_move, o_move in zip(x_positions, o_positions, strict=True):
+        state.make_move(*x_move)
+        state.make_move(*o_move)
+
+    assert state.result is GameResult.IN_PROGRESS
+    assert state.board.occupied_count == 24
+
+    state.make_move(*final_position)
+
+    assert state.board.occupied_count == 25
+    assert state.result is GameResult.X_WINS

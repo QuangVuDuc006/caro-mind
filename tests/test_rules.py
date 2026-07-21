@@ -37,6 +37,18 @@ def test_broken_and_short_lines_do_not_win():
     assert not check_win_from(board, 5, 6)
 
 
+def test_empty_origin_does_not_win():
+    assert not check_win_from(Board(15), 7, 7)
+
+
+@pytest.mark.parametrize("origin", [(-1, 0), (0, -1), (15, 0), (0, 15)])
+def test_out_of_bounds_origin_does_not_win(origin):
+    board = Board(15)
+    board.make_move(0, 0, PLAYER_X)
+
+    assert not check_win_from(board, *origin)
+
+
 def test_full_non_winning_board_is_draw():
     board = Board(5)
     pattern = (

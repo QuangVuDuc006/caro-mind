@@ -184,3 +184,26 @@ def test_score_move_restores_board_when_axis_scoring_raises(monkeypatch):
         score_move(board, (7, 7), PLAYER_X)
 
     assert (board.key(), board.moves, board.occupied_count) == before
+
+
+def test_score_move_restores_board_when_opponent_scoring_raises(monkeypatch):
+    board = line_board(3)
+    before = (board.key(), board.moves, board.occupied_count)
+    calls = 0
+    original = evaluator._candidate_axis_scores
+
+    def fail_during_opponent_simulation(board, move):
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise RuntimeError("injected defense failure")
+        return original(board, move)
+
+    monkeypatch.setattr(
+        evaluator, "_candidate_axis_scores", fail_during_opponent_simulation
+    )
+
+    with pytest.raises(RuntimeError, match="injected defense failure"):
+        score_move(board, (7, 7), PLAYER_X)
+
+    assert (board.key(), board.moves, board.occupied_count) == before

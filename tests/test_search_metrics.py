@@ -45,6 +45,44 @@ def test_prune_metric_counts_only_cutoffs_that_skip_a_sibling(monkeypatch):
     assert decision.metrics.prunes == 0
 
 
+def test_final_sibling_cutoff_is_not_counted_but_a_skipped_sibling_is(monkeypatch):
+    include_skipped_sibling = False
+
+    def fixed_tree(self, state, deadline):
+        coordinates = tuple(move.position for move in state.board.moves)
+        if not coordinates:
+            return [(0, 0)]
+        if coordinates == ((0, 0),):
+            return [(1, 0), (1, 1)]
+        if coordinates == ((0, 0), (1, 0)):
+            return [(2, 0)]
+        if coordinates == ((0, 0), (1, 1)):
+            moves = [(2, 1), (2, 2)]
+            if include_skipped_sibling:
+                moves.append((2, 3))
+            return moves
+        return []
+
+    def fixed_leaf(board, root_player):
+        return {
+            (2, 0): 10.0,
+            (2, 1): 5.0,
+            (2, 2): 12.0,
+            (2, 3): 100.0,
+        }[board.moves[-1].position]
+
+    monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
+    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    agent = MinimaxAgent(depth=3, use_alpha_beta=True, top_k=4)
+
+    final_sibling = agent.choose_move(GameState(size=5))
+    include_skipped_sibling = True
+    skipped_sibling = agent.choose_move(GameState(size=5))
+
+    assert final_sibling.metrics.prunes == 0
+    assert skipped_sibling.metrics.prunes == 1
+
+
 def test_alpha_beta_publishes_exact_root_scores_not_cutoff_bounds(monkeypatch):
     def fixed_tree(self, state, deadline):
         coordinates = tuple(move.position for move in state.board.moves)
@@ -152,9 +190,13 @@ def test_early_timeout_restores_private_copy_and_returns_coherent_fallback(
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_root)
     monkeypatch.setattr(agent, "_check_deadline", expire_inside_first_root)
 
+    fallback_score = minimax_module.score_move(
+        state.board, (2, 2), state.current_player
+    )
     decision = agent.choose_move(state)
 
     assert decision.move == (2, 2)
+    assert decision.evaluation == fallback_score
     assert decision.metrics.depth == 0
     assert decision.candidates == (
         minimax_module.CandidateScore(decision.move, decision.evaluation),

@@ -51,24 +51,26 @@ class MinimaxAgent(BaseAgent):
             raise ValueError("radius must be a positive integer")
         if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
             raise ValueError("top_k must be a positive integer")
-        if (
-            time_limit_seconds is not None
-            and (
-                isinstance(time_limit_seconds, bool)
-                or not isinstance(time_limit_seconds, (int, float))
-                or time_limit_seconds <= 0
-                or not isfinite(time_limit_seconds)
-            )
-        ):
-            raise ValueError("time_limit_seconds must be positive or None")
+        normalized_time_limit: float | None = None
+        if time_limit_seconds is not None:
+            if isinstance(time_limit_seconds, bool) or not isinstance(
+                time_limit_seconds, (int, float)
+            ):
+                raise ValueError("time_limit_seconds must be positive or None")
+            try:
+                normalized_time_limit = float(time_limit_seconds)
+            except (OverflowError, TypeError, ValueError) as error:
+                raise ValueError(
+                    "time_limit_seconds must be positive or None"
+                ) from error
+            if normalized_time_limit <= 0 or not isfinite(normalized_time_limit):
+                raise ValueError("time_limit_seconds must be positive or None")
 
         self.depth = depth
         self.use_alpha_beta = use_alpha_beta
         self.radius = radius
         self.top_k = top_k
-        self.time_limit_seconds = (
-            float(time_limit_seconds) if time_limit_seconds is not None else None
-        )
+        self.time_limit_seconds = normalized_time_limit
 
     def choose_move(self, state: GameState) -> AIDecision:
         started = perf_counter()
@@ -98,6 +100,7 @@ class MinimaxAgent(BaseAgent):
             )
 
         fallback = raw_moves[0]
+        fallback_score = score_move(search_state.board, fallback, root_player)
         deadline = (
             started + self.time_limit_seconds
             if self.time_limit_seconds is not None
@@ -128,7 +131,7 @@ class MinimaxAgent(BaseAgent):
                 evaluation = chosen.score
                 principal_variation = root_variations[chosen.move]
             else:
-                evaluation = evaluate_board(search_state.board, root_player)
+                evaluation = fallback_score
                 principal_variation = (fallback,)
 
         if root_scores:

@@ -2,11 +2,36 @@ import pytest
 
 from ai.models import AIDecision, SearchMetrics
 from analytics.evaluation import (
+    EvaluationSummary,
     IllegalAgentMoveError,
     create_agent,
     run_evaluation,
     run_match,
 )
+from game.constants import PLAYER_O, PLAYER_X
+from game.game_state import GameResult
+
+
+class _ScriptedAgent:
+    def __init__(self, moves, *, name="scripted", metrics=SearchMetrics()):
+        self.moves = tuple(moves)
+        self.name = name
+        self.metrics = metrics
+
+    def choose_move(self, state):
+        move = next(
+            move
+            for move in self.moves
+            if state.board.cells[move[0]][move[1]] == 0
+        )
+        return AIDecision(
+            move=move,
+            evaluation=0.0,
+            candidates=(),
+            metrics=self.metrics,
+            principal_variation=(move,),
+            agent_name=self.name,
+        )
 
 
 def test_seeded_evaluation_is_reproducible():
@@ -37,6 +62,84 @@ def test_evaluation_accounts_for_every_requested_game():
         "nodes_per_move",
         "depth",
     }
+
+
+def test_scripted_agent_a_wins_as_x_and_o():
+    winning_line = [(4, col) for col in range(5)]
+    quiet_moves = [(0, 0), (0, 2), (1, 0), (1, 2), (2, 0)]
+
+    as_x = run_match(
+        _ScriptedAgent(winning_line, name="agent-a"),
+        _ScriptedAgent(quiet_moves, name="agent-b"),
+        size=5,
+        seed=11,
+        move_cap=25,
+        agent_a_player=PLAYER_X,
+    )
+    as_o = run_match(
+        _ScriptedAgent(winning_line, name="agent-a"),
+        _ScriptedAgent(quiet_moves, name="agent-b"),
+        size=5,
+        seed=12,
+        move_cap=25,
+        agent_a_player=PLAYER_O,
+    )
+    summary = EvaluationSummary(
+        agent_a="scripted-a",
+        agent_b="scripted-b",
+        games_requested=2,
+        size=5,
+        seed=11,
+        move_cap=25,
+        games=(as_x, as_o),
+    )
+
+    assert as_x.record.result == GameResult.X_WINS.value
+    assert as_o.record.result == GameResult.O_WINS.value
+    assert summary.result_counts == {"wins": 2, "draws": 0, "losses": 0}
+
+
+def test_move_cap_records_a_draw_before_the_board_is_terminal():
+    game = run_match(
+        _ScriptedAgent([(0, 0)]),
+        _ScriptedAgent([(4, 4)]),
+        size=5,
+        seed=21,
+        move_cap=2,
+    )
+
+    assert game.record.result == GameResult.DRAW.value
+    assert game.record.moves == ((0, 0), (4, 4))
+
+
+def test_decision_metric_averages_use_every_recorded_decision_exactly():
+    game = run_match(
+        _ScriptedAgent(
+            [(0, 0)],
+            metrics=SearchMetrics(depth=2, nodes=10, elapsed_seconds=0.25),
+        ),
+        _ScriptedAgent(
+            [(4, 4)],
+            metrics=SearchMetrics(depth=4, nodes=20, elapsed_seconds=0.75),
+        ),
+        size=5,
+        seed=31,
+        move_cap=2,
+    )
+    summary = EvaluationSummary(
+        agent_a="scripted-a",
+        agent_b="scripted-b",
+        games_requested=1,
+        size=5,
+        seed=31,
+        move_cap=2,
+        games=(game,),
+    )
+
+    assert game.decision_count == 2
+    assert summary.average_move_seconds == 0.5
+    assert summary.average_nodes_per_move == 15
+    assert summary.average_depth == 3
 
 
 def test_agent_factory_rejects_unknown_specification():

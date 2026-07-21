@@ -11,6 +11,8 @@ def generate_candidates(board: Board, radius: int = 1) -> list[tuple[int, int]]:
     cells, return every legal empty cell so callers always retain a playable
     fallback whenever one exists.
     """
+    if isinstance(radius, bool) or not isinstance(radius, int) or radius < 0:
+        raise ValueError("radius must be a non-negative integer")
     if board.occupied_count == 0:
         center = board.size // 2
         return [(center, center)]

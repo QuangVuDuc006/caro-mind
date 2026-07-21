@@ -4,7 +4,10 @@ import sys
 
 import pytest
 
+from ai.models import AIDecision, SearchMetrics
+import analytics.benchmark as benchmark_module
 from analytics.benchmark import (
+    SearchMismatchError,
     benchmark_position,
     main,
     run_benchmarks,
@@ -69,6 +72,43 @@ def test_run_benchmarks_defaults_to_the_configured_search_depth():
 
     assert len(results) == 3
     assert {result.depth for result in results} == {3}
+
+
+def test_forced_move_and_score_mismatch_raises_search_mismatch(monkeypatch):
+    class MismatchingAgent:
+        def __init__(self, *, use_alpha_beta, **kwargs):
+            self.use_alpha_beta = use_alpha_beta
+
+        def choose_move(self, state):
+            move = (4, 1) if self.use_alpha_beta else (4, 6)
+            score = 2.0 if self.use_alpha_beta else 1.0
+            return AIDecision(
+                move=move,
+                evaluation=score,
+                candidates=(),
+                metrics=SearchMetrics(nodes=1),
+                principal_variation=(move,),
+                agent_name="forced-mismatch",
+            )
+
+    monkeypatch.setattr(benchmark_module, "MinimaxAgent", MismatchingAgent)
+
+    with pytest.raises(SearchMismatchError, match="Minimax returned"):
+        benchmark_position(standard_positions()[0], depth=1)
+
+
+def test_benchmark_cli_mismatch_returns_nonzero_without_success_json(
+    monkeypatch, capsys
+):
+    def forced_mismatch(**kwargs):
+        raise SearchMismatchError("forced mismatch")
+
+    monkeypatch.setattr(benchmark_module, "run_benchmarks", forced_mismatch)
+
+    assert main(["--depth", "1"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "benchmark failed: forced mismatch" in captured.err
 
 
 @pytest.mark.parametrize(

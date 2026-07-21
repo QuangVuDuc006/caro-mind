@@ -147,6 +147,7 @@ def test_terminal_state_returns_an_empty_decision():
         ({"time_limit_seconds": 0}, "time_limit_seconds"),
         ({"time_limit_seconds": float("nan")}, "time_limit_seconds"),
         ({"time_limit_seconds": float("inf")}, "time_limit_seconds"),
+        ({"time_limit_seconds": 10**400}, "time_limit_seconds"),
     ],
 )
 def test_constructor_rejects_invalid_search_limits(kwargs, message):

@@ -34,6 +34,23 @@ def test_rejects_occupied_and_out_of_bounds_moves():
         board.make_move(-1, 0, PLAYER_O)
 
 
+def test_rejects_unknown_player_without_mutating_board():
+    board = Board(15)
+
+    with pytest.raises(InvalidMoveError, match="Unknown player: 0"):
+        board.make_move(7, 7, EMPTY)
+
+    assert board.occupied_count == 0
+    assert board.moves == ()
+
+
+def test_rejects_undo_on_an_empty_board():
+    board = Board(15)
+
+    with pytest.raises(InvalidMoveError, match="No moves to undo"):
+        board.undo_move()
+
+
 def test_copy_and_key_are_independent():
     board = Board(15)
     board.make_move(7, 7, PLAYER_X)
