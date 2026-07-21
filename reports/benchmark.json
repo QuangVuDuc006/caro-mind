@@ -1,0 +1,121 @@
+{
+  "configuration": {
+    "deadline_seconds": null,
+    "depth": 3,
+    "ordering": "shared_tactical",
+    "radius": 2,
+    "top_k": 8
+  },
+  "correctness": {
+    "moves_match": true,
+    "scores_match": true,
+    "timing_is_informational": true
+  },
+  "optional_comparisons": {
+    "ordering": "not run: ordering is shared and has no public toggle",
+    "transposition_table": "not run: Expert also changes iterative-deepening and deadline semantics"
+  },
+  "positions": [
+    {
+      "alpha_beta": {
+        "elapsed_seconds": 0.12120399999548681,
+        "move": [
+          4,
+          1
+        ],
+        "nodes": 147,
+        "prunes": 42,
+        "score": 999999999.0
+      },
+      "deadline_seconds": null,
+      "depth": 3,
+      "description": "X has an immediate horizontal winning move.",
+      "minimax": {
+        "elapsed_seconds": 0.1320560999956797,
+        "move": [
+          4,
+          1
+        ],
+        "nodes": 441,
+        "prunes": 0,
+        "score": 999999999.0
+      },
+      "moves_match": true,
+      "node_reduction": 294,
+      "node_reduction_percent": 66.66666666666666,
+      "ordering": "shared_tactical",
+      "position": "immediate_attack",
+      "radius": 2,
+      "scores_match": true,
+      "top_k": 8
+    },
+    {
+      "alpha_beta": {
+        "elapsed_seconds": 0.1611202999993111,
+        "move": [
+          4,
+          4
+        ],
+        "nodes": 155,
+        "prunes": 54,
+        "score": 4859.65
+      },
+      "deadline_seconds": null,
+      "depth": 3,
+      "description": "X must stop O's immediate horizontal win.",
+      "minimax": {
+        "elapsed_seconds": 0.1745625999974436,
+        "move": [
+          4,
+          4
+        ],
+        "nodes": 529,
+        "prunes": 0,
+        "score": 4859.65
+      },
+      "moves_match": true,
+      "node_reduction": 374,
+      "node_reduction_percent": 70.69943289224952,
+      "ordering": "shared_tactical",
+      "position": "forced_defense",
+      "radius": 2,
+      "scores_match": true,
+      "top_k": 8
+    },
+    {
+      "alpha_beta": {
+        "elapsed_seconds": 0.2121575999990455,
+        "move": [
+          6,
+          6
+        ],
+        "nodes": 246,
+        "prunes": 51,
+        "score": -74.94999999999993
+      },
+      "deadline_seconds": null,
+      "depth": 3,
+      "description": "An asymmetric midgame with several plausible continuations.",
+      "minimax": {
+        "elapsed_seconds": 0.2933701000001747,
+        "move": [
+          6,
+          6
+        ],
+        "nodes": 585,
+        "prunes": 0,
+        "score": -74.94999999999993
+      },
+      "moves_match": true,
+      "node_reduction": 339,
+      "node_reduction_percent": 57.948717948717956,
+      "ordering": "shared_tactical",
+      "position": "midgame_branching",
+      "radius": 2,
+      "scores_match": true,
+      "top_k": 8
+    }
+  ],
+  "report_type": "search_benchmark",
+  "schema_version": 1
+}
