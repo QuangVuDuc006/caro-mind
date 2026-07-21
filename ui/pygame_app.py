@@ -197,7 +197,7 @@ class GameController:
             return False
         try:
             self.apply_ai_decision(result.decision)
-        except (GameError, ValueError) as error:
+        except (TypeError, ValueError, OverflowError) as error:
             self.background_error = f"AI error · {error}"
             if self.state.mode is GameMode.AI_VS_AI:
                 self.paused = True
@@ -229,7 +229,15 @@ class GameController:
         if self.state.result is not GameResult.IN_PROGRESS:
             raise GameFinishedError("Restart to play another match after a result")
         self._invalidate_pending()
-        count = 2 if self.state.mode is GameMode.HUMAN_VS_AI else 1
+        count = 1
+        if (
+            self.state.mode is GameMode.HUMAN_VS_AI
+            and self.state.current_player == self.human_side
+            and len(self.state.board.moves) >= 2
+            and self.state.board.moves[-2].player == self.human_side
+            and self.state.board.moves[-1].player != self.human_side
+        ):
+            count = 2
         count = min(count, len(self.state.board.moves))
         if count == 0:
             self.state.undo_move()
@@ -301,8 +309,6 @@ class GameController:
             self.background_error = f"Match log error · {error}"
 
     def close(self) -> None:
-        if self._closed:
-            return
         self._closed = True
         self.coordinator.close()
 
@@ -350,15 +356,31 @@ class GameController:
         )
 
     def _validate_decision_payload(self, decision: AIDecision) -> None:
-        self._validate_position("move", decision.move)
+        selected_move = self._validate_position("move", decision.move)
         self._validate_finite_number("evaluation", decision.evaluation)
         if not isinstance(decision.candidates, tuple):
             raise ValueError("AI decision candidates must be a tuple")
+        candidate_positions: set[tuple[int, int]] = set()
+        selected_scores: list[float | int] = []
         for index, candidate in enumerate(decision.candidates):
             if not isinstance(candidate, CandidateScore):
                 raise ValueError(f"AI candidate {index} must be a CandidateScore")
-            self._validate_position(f"candidate {index} move", candidate.move)
+            position = self._validate_position(
+                f"candidate {index} move", candidate.move
+            )
+            if position in candidate_positions:
+                raise ValueError(f"AI candidate moves must be unique: {position}")
+            candidate_positions.add(position)
+            row, column = position
+            if self.state.board.cells[row][column] != EMPTY:
+                raise ValueError(f"AI candidate move is occupied: {position}")
             self._validate_finite_number(f"candidate {index} score", candidate.score)
+            if position == selected_move:
+                selected_scores.append(candidate.score)
+        if len(selected_scores) != 1:
+            raise ValueError("AI selected move must appear exactly once in candidates")
+        if selected_scores[0] != decision.evaluation:
+            raise ValueError("AI selected candidate score must match evaluation")
 
         metrics = decision.metrics
         if not isinstance(metrics, SearchMetrics):
@@ -375,8 +397,24 @@ class GameController:
 
         if not isinstance(decision.principal_variation, tuple):
             raise ValueError("AI principal variation must be a tuple")
+        if not decision.principal_variation:
+            raise ValueError("AI principal variation must not be empty")
+        if decision.principal_variation[0] != selected_move:
+            raise ValueError("AI principal variation must begin with selected move")
+        variation_state = self.state.copy()
         for index, position in enumerate(decision.principal_variation):
-            self._validate_position(f"principal variation {index}", position)
+            row, column = self._validate_position(
+                f"principal variation {index}", position
+            )
+            if variation_state.result is not GameResult.IN_PROGRESS:
+                raise ValueError(
+                    "AI principal variation cannot continue after a terminal move"
+                )
+            if variation_state.board.cells[row][column] != EMPTY:
+                raise ValueError(
+                    f"AI principal variation move is occupied: {(row, column)}"
+                )
+            variation_state.make_move(row, column)
         if not isinstance(decision.agent_name, str) or not decision.agent_name.strip():
             raise ValueError("AI agent_name must be a non-empty string")
 
@@ -406,15 +444,18 @@ class GameController:
         *,
         nonnegative: bool = False,
     ) -> float:
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, (int, float))
-            or not isfinite(value)
-            or (nonnegative and value < 0)
-        ):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
             qualifier = "finite non-negative" if nonnegative else "finite"
             raise ValueError(f"{name} must be a {qualifier} number")
-        return float(value)
+        try:
+            normalized = float(value)
+        except (TypeError, ValueError, OverflowError) as error:
+            qualifier = "finite non-negative" if nonnegative else "finite"
+            raise ValueError(f"{name} must be a {qualifier} number") from error
+        if not isfinite(normalized) or (nonnegative and normalized < 0):
+            qualifier = "finite non-negative" if nonnegative else "finite"
+            raise ValueError(f"{name} must be a {qualifier} number")
+        return normalized
 
 
 class PygameApp(GameController):

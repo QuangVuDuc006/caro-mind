@@ -291,9 +291,12 @@ def test_analytics_text_includes_decision_candidates_pv_and_all_metrics():
             AIDecision(
                 move=(7, 7),
                 evaluation=12.5,
-                candidates=tuple(
-                    CandidateScore((7, column), 12.5 - column)
-                    for column in range(5)
+                candidates=(
+                    CandidateScore((7, 7), 12.5),
+                    CandidateScore((7, 0), 11.5),
+                    CandidateScore((7, 1), 10.5),
+                    CandidateScore((7, 2), 9.5),
+                    CandidateScore((7, 3), 8.5),
                 ),
                 metrics=SearchMetrics(
                     depth=3,

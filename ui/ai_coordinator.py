@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
-from threading import Lock
+from threading import Event, Lock
 from typing import Protocol
 
 from ai.models import AIDecision
@@ -56,6 +56,7 @@ class AICoordinator:
         self._generation = 0
         self._future: Future[AIResult] | None = None
         self._closed = False
+        self._shutdown_complete = Event()
 
     @property
     def generation(self) -> int:
@@ -112,11 +113,17 @@ class AICoordinator:
         """Stop the owned worker exactly once and wait for its thread to exit."""
 
         with self._lock:
-            if self._closed:
-                return
-            self._closed = True
-            self._generation += 1
-        self._executor.shutdown(wait=True, cancel_futures=True)
+            owns_shutdown = not self._closed
+            if owns_shutdown:
+                self._closed = True
+                self._generation += 1
+        if not owns_shutdown:
+            self._shutdown_complete.wait()
+            return
+        try:
+            self._executor.shutdown(wait=True, cancel_futures=True)
+        finally:
+            self._shutdown_complete.set()
 
     @staticmethod
     def _run_request(request: AIRequest) -> AIResult:

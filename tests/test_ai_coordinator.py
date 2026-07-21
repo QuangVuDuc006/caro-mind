@@ -1,4 +1,4 @@
-from threading import Event, enumerate as enumerate_threads
+from threading import Event, Thread, enumerate as enumerate_threads
 from time import monotonic
 
 from ai.models import AIDecision, SearchMetrics
@@ -138,6 +138,53 @@ def test_close_is_idempotent_and_stops_worker_thread():
     coordinator.close()
 
     assert not any(thread.name.startswith("caromind-ai") for thread in enumerate_threads())
+
+
+def test_concurrent_close_callers_wait_for_the_same_shutdown():
+    coordinator = AICoordinator()
+    agent = _BlockingAgent((7, 7))
+    owner_returned = Event()
+    follower_started = Event()
+    follower_returned = Event()
+
+    coordinator.submit(GameState(), agent)
+    assert agent.entered.wait(1.0)
+
+    owner = Thread(
+        target=lambda: (coordinator.close(), owner_returned.set()),
+        name="close-owner",
+    )
+    owner.start()
+    deadline = monotonic() + 1.0
+    wake = Event()
+    while not coordinator._closed and monotonic() < deadline:
+        wake.wait(0.002)
+    assert coordinator._closed
+
+    def follow_close() -> None:
+        follower_started.set()
+        coordinator.close()
+        follower_returned.set()
+
+    follower = Thread(target=follow_close, name="close-follower")
+    follower.start()
+    assert follower_started.wait(1.0)
+
+    try:
+        assert not owner_returned.is_set()
+        assert not follower_returned.wait(0.05)
+    finally:
+        agent.release.set()
+        owner.join(1.0)
+        follower.join(1.0)
+
+    assert owner_returned.wait(1.0)
+    assert follower_returned.wait(1.0)
+    assert not owner.is_alive()
+    assert not follower.is_alive()
+    assert not any(
+        thread.name.startswith("caromind-ai") for thread in enumerate_threads()
+    )
 
 
 def test_generation_is_monotonic_across_submit_and_invalidate():

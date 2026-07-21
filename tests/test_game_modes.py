@@ -1,4 +1,5 @@
-from threading import Event
+from dataclasses import replace
+from threading import Event, Thread
 from time import monotonic
 
 import pytest
@@ -75,6 +76,14 @@ class _MalformedMetricsAgent:
         )
 
 
+class _DecisionAgent:
+    def __init__(self, decision: AIDecision) -> None:
+        self.decision = decision
+
+    def choose_move(self, state):
+        return self.decision
+
+
 def _wait_until(predicate) -> None:
     deadline = monotonic() + 1.0
     wake = Event()
@@ -95,6 +104,36 @@ def test_human_vs_ai_undo_removes_pair_when_available():
         assert controller.state.board.occupied_count == 0
         assert controller.state.current_player == PLAYER_X
     finally:
+        controller.close()
+
+
+def test_human_o_pending_undo_preserves_ai_opening_and_discards_response():
+    agent = _BlockingAgent((7, 9))
+    controller = GameController(
+        mode=GameMode.HUMAN_VS_AI,
+        human_side=PLAYER_O,
+        agents={PLAYER_X: agent},
+    )
+    try:
+        controller.apply_ai_decision(_decision((7, 7)))
+        controller.apply_human_move(7, 8)
+        assert controller.schedule_ai_if_needed()
+        assert agent.entered.wait(1.0)
+
+        controller.undo()
+
+        assert tuple(move.position for move in controller.state.board.moves) == ((7, 7),)
+        assert controller.state.current_player == PLAYER_O
+        assert controller.last_decision is None
+
+        agent.release.set()
+        _wait_until(lambda: controller.coordinator.has_result)
+        assert not controller.poll_ai_result()
+        assert tuple(move.position for move in controller.state.board.moves) == ((7, 7),)
+        assert controller.state.current_player == PLAYER_O
+        assert controller.last_decision is None
+    finally:
+        agent.release.set()
         controller.close()
 
 
@@ -178,6 +217,47 @@ def test_scheduler_starts_at_most_one_background_job():
         controller.close()
 
 
+def test_concurrent_controller_close_callers_wait_for_worker_shutdown():
+    agent = _BlockingAgent((7, 7))
+    controller = GameController(
+        mode=GameMode.AI_VS_AI,
+        agents={PLAYER_X: agent, PLAYER_O: agent},
+    )
+    owner_returned = Event()
+    follower_started = Event()
+    follower_returned = Event()
+    assert controller.schedule_ai_if_needed()
+    assert agent.entered.wait(1.0)
+
+    owner = Thread(
+        target=lambda: (controller.close(), owner_returned.set()),
+        name="controller-close-owner",
+    )
+    owner.start()
+    _wait_until(lambda: controller._closed)
+
+    def follow_close() -> None:
+        follower_started.set()
+        controller.close()
+        follower_returned.set()
+
+    follower = Thread(target=follow_close, name="controller-close-follower")
+    follower.start()
+    assert follower_started.wait(1.0)
+    try:
+        assert not owner_returned.is_set()
+        assert not follower_returned.wait(0.05)
+    finally:
+        agent.release.set()
+        owner.join(1.0)
+        follower.join(1.0)
+
+    assert owner_returned.is_set()
+    assert follower_returned.is_set()
+    assert not owner.is_alive()
+    assert not follower.is_alive()
+
+
 def test_restart_discards_a_stale_background_result():
     agent = _BlockingAgent((7, 7))
     controller = GameController(
@@ -192,6 +272,58 @@ def test_restart_discards_a_stale_background_result():
         _wait_until(lambda: controller.coordinator.has_result)
 
         assert not controller.poll_ai_result()
+        assert controller.state.board.occupied_count == 0
+        assert controller.last_decision is None
+    finally:
+        agent.release.set()
+        controller.close()
+
+
+def test_setup_change_discards_active_result_without_overwriting_new_setup():
+    agent = _BlockingAgent((7, 7))
+    controller = GameController(
+        mode=GameMode.AI_VS_AI,
+        agents={PLAYER_X: agent, PLAYER_O: agent},
+    )
+    try:
+        assert controller.schedule_ai_if_needed()
+        assert agent.entered.wait(1.0)
+        controller.configure(
+            mode=GameMode.HUMAN_VS_AI,
+            size=20,
+            human_side=PLAYER_O,
+            difficulty="medium",
+        )
+        agent.release.set()
+        _wait_until(lambda: controller.coordinator.has_result)
+
+        assert not controller.poll_ai_result()
+        assert controller.state.mode is GameMode.HUMAN_VS_AI
+        assert controller.state.board.size == 20
+        assert controller.state.board.occupied_count == 0
+        assert controller.human_side == PLAYER_O
+        assert controller.difficulty == "medium"
+        assert controller.last_decision is None
+    finally:
+        agent.release.set()
+        controller.close()
+
+
+def test_pause_discards_active_result_without_changing_board_or_view():
+    agent = _BlockingAgent((7, 7))
+    controller = GameController(
+        mode=GameMode.AI_VS_AI,
+        agents={PLAYER_X: agent, PLAYER_O: agent},
+    )
+    try:
+        assert controller.schedule_ai_if_needed()
+        assert agent.entered.wait(1.0)
+        controller.toggle_pause()
+        agent.release.set()
+        _wait_until(lambda: controller.coordinator.has_result)
+
+        assert not controller.poll_ai_result()
+        assert controller.paused
         assert controller.state.board.occupied_count == 0
         assert controller.last_decision is None
     finally:
@@ -301,6 +433,177 @@ def test_malformed_decision_payload_is_recoverable_and_never_mutates_board():
         controller.restart()
         assert controller.background_error is None
         assert controller.state.board.occupied_count == 0
+    finally:
+        controller.close()
+
+
+@pytest.mark.parametrize(
+    ("field", "decision"),
+    (
+        ("evaluation", replace(_decision((7, 7)), evaluation=10**10_000)),
+        (
+            "candidate 0 score",
+            replace(
+                _decision((7, 7)),
+                candidates=(CandidateScore((7, 7), 10**10_000),),
+            ),
+        ),
+        (
+            "metrics.elapsed_seconds",
+            replace(
+                _decision((7, 7)),
+                metrics=replace(_decision((7, 7)).metrics, elapsed_seconds=10**10_000),
+            ),
+        ),
+    ),
+    ids=("evaluation", "candidate-score", "elapsed"),
+)
+def test_huge_decision_numbers_are_recoverable_without_mutation(field, decision):
+    agent = _DecisionAgent(decision)
+    controller = GameController(
+        mode=GameMode.AI_VS_AI,
+        agents={PLAYER_X: agent, PLAYER_O: agent},
+    )
+    try:
+        assert controller.schedule_ai_if_needed()
+        _wait_until(lambda: controller.coordinator.has_result)
+
+        assert not controller.poll_ai_result()
+        assert controller.paused
+        assert field in (controller.background_error or "")
+        assert controller.state.board.occupied_count == 0
+        assert controller.last_decision is None
+    finally:
+        controller.close()
+
+
+def _invalid_decision(case: str) -> AIDecision:
+    decision = _decision((7, 7))
+    if case == "duplicate":
+        return replace(
+            decision,
+            candidates=(
+                CandidateScore((7, 7), 7.5),
+                CandidateScore((7, 7), 7.5),
+            ),
+        )
+    if case == "missing selected":
+        return replace(
+            decision,
+            candidates=(CandidateScore((7, 8), 7.5),),
+        )
+    if case == "mismatched score":
+        return replace(
+            decision,
+            candidates=(CandidateScore((7, 7), 6.5),),
+        )
+    if case == "empty pv":
+        return replace(decision, principal_variation=())
+    if case == "mismatched pv":
+        return replace(decision, principal_variation=((7, 8),))
+    raise AssertionError(f"unknown case: {case}")
+
+
+@pytest.mark.parametrize(
+    "case",
+    ("duplicate", "missing selected", "mismatched score", "empty pv", "mismatched pv"),
+)
+def test_inconsistent_decision_is_recoverable_without_mutation(case):
+    agent = _DecisionAgent(_invalid_decision(case))
+    controller = GameController(
+        mode=GameMode.AI_VS_AI,
+        agents={PLAYER_X: agent, PLAYER_O: agent},
+    )
+    try:
+        assert controller.schedule_ai_if_needed()
+        _wait_until(lambda: controller.coordinator.has_result)
+
+        assert not controller.poll_ai_result()
+        assert controller.paused
+        assert controller.background_error is not None
+        assert controller.state.board.occupied_count == 0
+        assert controller.last_decision is None
+    finally:
+        controller.close()
+
+
+def test_occupied_candidate_is_recoverable_without_mutation():
+    controller = GameController(mode=GameMode.AI_VS_AI, difficulty="easy")
+    try:
+        controller.apply_ai_decision(_decision((7, 7)))
+        invalid = replace(
+            _decision((7, 8)),
+            candidates=(
+                CandidateScore((7, 8), 7.5),
+                CandidateScore((7, 7), 6.0),
+            ),
+        )
+        controller.agents[PLAYER_O] = _DecisionAgent(invalid)
+        assert controller.schedule_ai_if_needed()
+        _wait_until(lambda: controller.coordinator.has_result)
+
+        assert not controller.poll_ai_result()
+        assert controller.paused
+        assert "occupied" in (controller.background_error or "")
+        assert tuple(move.position for move in controller.state.board.moves) == ((7, 7),)
+        assert controller.last_decision == _decision((7, 7))
+    finally:
+        controller.close()
+
+
+@pytest.mark.parametrize("case", ("repeated", "occupied", "post-terminal"))
+def test_illegal_principal_variation_is_recoverable_without_mutation(case):
+    controller = GameController(mode=GameMode.AI_VS_AI, difficulty="easy")
+    try:
+        if case == "repeated":
+            decision = replace(
+                _decision((7, 7)),
+                principal_variation=((7, 7), (7, 7)),
+            )
+        elif case == "occupied":
+            controller.state.make_move(7, 7)
+            decision = replace(
+                _decision((7, 8)),
+                principal_variation=((7, 8), (7, 7)),
+            )
+        else:
+            for column in range(4):
+                controller.state.make_move(3, column)
+                controller.state.make_move(4, column)
+            decision = replace(
+                _decision((3, 4)),
+                principal_variation=((3, 4), (5, 5)),
+            )
+        player = controller.state.current_player
+        controller.agents[player] = _DecisionAgent(decision)
+        before = controller.state.snapshot()
+        assert controller.schedule_ai_if_needed()
+        _wait_until(lambda: controller.coordinator.has_result)
+
+        assert not controller.poll_ai_result()
+        assert controller.paused
+        assert "principal variation" in (controller.background_error or "")
+        assert controller.state.snapshot() == before
+        assert controller.last_decision is None
+    finally:
+        controller.close()
+
+
+@pytest.mark.parametrize("difficulty", ("easy", "medium", "hard", "expert"))
+def test_bundled_agents_satisfy_complete_decision_contract(difficulty):
+    controller = GameController(
+        mode=GameMode.HUMAN_VS_AI,
+        human_side=PLAYER_X,
+        difficulty=difficulty,
+        seed=17,
+    )
+    try:
+        controller.apply_human_move(7, 7)
+        decision = controller.agents[PLAYER_O].choose_move(controller.state.copy())
+        controller.apply_ai_decision(decision)
+
+        assert controller.state.board.occupied_count == 2
+        assert controller.last_decision == decision
     finally:
         controller.close()
 
