@@ -76,10 +76,6 @@ class ControlPanel:
         self._focus_index = -1
 
     @property
-    def all_controls(self) -> tuple[Control, ...]:
-        return tuple(control for _, control in self._items)
-
-    @property
     def visible_controls(self) -> tuple[Control, ...]:
         return tuple(control for _, control in self._items if control.visible)
 
@@ -172,12 +168,6 @@ class ControlPanel:
             if control.contains(position):
                 return action
         return None
-
-    def control_for(self, action: ControlAction) -> Control:
-        for candidate, control in self._items:
-            if candidate is action:
-                return control
-        raise ValueError(f"unknown control action: {action}")
 
     def activate_focused(self) -> ControlAction | None:
         return self.focused_action

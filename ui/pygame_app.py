@@ -33,13 +33,11 @@ from .game_controller import GameController, MatchLogger
 from .presentation import (
     AnalysisView,
     StatusTone,
-    coordinate,
     decision_heatmap,
     derive_analysis_view,
     derive_status_view,
     format_evaluation,
     last_move_text,
-    mode_label,
 )
 
 
@@ -126,10 +124,6 @@ class PygameApp(GameController):
         return pygame.Rect(self.layout.analytics_rect)
 
     @property
-    def is_narrow_layout(self) -> bool:
-        return self.layout.is_narrow
-
-    @property
     def controls_collapsed_for_analysis(self) -> bool:
         return self.layout.controls_collapsed
 
@@ -182,14 +176,6 @@ class PygameApp(GameController):
 
     def _move_focus(self, step: int) -> None:
         self.control_panel.move_focus(step)
-
-    def _activate_control(self, control: Selector | Button) -> None:
-        if not control.enabled or not control.visible:
-            return
-        self.control_panel.focus_control(control)
-        action = self.control_panel.focused_action
-        if action is not None:
-            self._execute_action(action)
 
     def _execute_action(self, action: ControlAction) -> None:
         if action is ControlAction.MODE:
@@ -562,15 +548,9 @@ class PygameApp(GameController):
             fitted = f"{fitted}..." if fitted else ""
         self.screen.blit(font.render(fitted, True, color), (x, y))
 
-    def _status_detail(self, snapshot) -> str:
-        return self._status_view(snapshot).detail
-
     def match_status(self, snapshot) -> tuple[str, tuple[int, int, int]]:
         view = self._status_view(snapshot)
         return view.title, self._tone_color(view.tone)
-
-    def _decision_heatmap(self) -> dict[tuple[int, int], float]:
-        return decision_heatmap(self.last_decision)
 
     def _status_view(self, snapshot):
         return derive_status_view(
@@ -651,10 +631,6 @@ class PygameApp(GameController):
         return values[(index + 1) % len(values)]
 
     @staticmethod
-    def _coordinate(move: tuple[int, int] | None) -> str:
-        return coordinate(move)
-
-    @staticmethod
     def _format_evaluation(value: float) -> str:
         return format_evaluation(value)
 
@@ -672,10 +648,6 @@ class PygameApp(GameController):
     @staticmethod
     def _last_move_text(snapshot) -> str:
         return last_move_text(snapshot)
-
-    @staticmethod
-    def _mode_label(mode: GameMode) -> str:
-        return mode_label(mode)
 
     def run(self) -> None:
         try:

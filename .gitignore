@@ -27,3 +27,6 @@ reports/generated/
 
 .worktrees/
 .superpowers/
+.agents/
+.codex/
+skills-lock.json

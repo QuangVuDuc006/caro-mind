@@ -33,14 +33,6 @@ class AppLayout:
     controls_collapsed: bool
     padding: int
 
-    def control_rect(self, name: str) -> RectTuple | None:
-        """Return the rectangle for a named control, or ``None`` when hidden."""
-
-        for control_name, rect in self.control_rects:
-            if control_name == name:
-                return rect
-        raise KeyError(name)
-
 
 def calculate_app_layout(
     width: int,
