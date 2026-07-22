@@ -4,7 +4,9 @@ import sys
 import pytest
 
 
-@pytest.mark.parametrize("module", ["main", "analytics.evaluation", "analytics.benchmark"])
+@pytest.mark.parametrize(
+    "module", ["main", "analytics.evaluation", "analytics.benchmark"]
+)
 def test_cli_help(module):
     completed = subprocess.run(
         [sys.executable, "-m", module, "--help"],

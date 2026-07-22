@@ -109,9 +109,13 @@ def test_alpha_beta_publishes_exact_root_scores_not_cutoff_bounds(monkeypatch):
 
     assert pruned.move == plain.move == (0, 0)
     assert pruned.evaluation == plain.evaluation == 10.0
-    assert pruned.candidates == plain.candidates == (
-        minimax_module.CandidateScore((0, 0), 10.0),
-        minimax_module.CandidateScore((0, 1), -100.0),
+    assert (
+        pruned.candidates
+        == plain.candidates
+        == (
+            minimax_module.CandidateScore((0, 0), 10.0),
+            minimax_module.CandidateScore((0, 1), -100.0),
+        )
     )
 
 

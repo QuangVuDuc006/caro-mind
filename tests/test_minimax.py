@@ -129,12 +129,8 @@ def test_fixed_depth_alpha_beta_transposition_toggle_preserves_result():
         "time_limit_seconds": None,
     }
 
-    cache_off = MinimaxAgent(
-        use_transposition_table=False, **common
-    ).choose_move(state)
-    cache_on = MinimaxAgent(
-        use_transposition_table=True, **common
-    ).choose_move(state)
+    cache_off = MinimaxAgent(use_transposition_table=False, **common).choose_move(state)
+    cache_on = MinimaxAgent(use_transposition_table=True, **common).choose_move(state)
 
     assert cache_on.move == cache_off.move
     assert cache_on.evaluation == cache_off.evaluation
@@ -160,9 +156,7 @@ def test_terminal_scores_prefer_the_earliest_win_and_include_ply():
 
 
 def test_forced_loss_score_includes_the_terminal_ply():
-    decision = MinimaxAgent(depth=2, top_k=8).choose_move(
-        unavoidable_loss_state()
-    )
+    decision = MinimaxAgent(depth=2, top_k=8).choose_move(unavoidable_loss_state())
 
     assert decision.evaluation == -WIN_SCORE + 2
 

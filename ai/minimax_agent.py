@@ -316,9 +316,7 @@ class MinimaxAgent(BaseAgent):
                     table=table,
                     pv_hint=pv_hint,
                     following_pv=(
-                        following_pv
-                        and ply < len(pv_hint)
-                        and move == pv_hint[ply]
+                        following_pv and ply < len(pv_hint) and move == pv_hint[ply]
                     ),
                 )
             finally:
@@ -343,11 +341,7 @@ class MinimaxAgent(BaseAgent):
                 if self.use_alpha_beta and ply > 0:
                     beta = min(beta, best_score)
 
-            if (
-                self.use_alpha_beta
-                and beta <= alpha
-                and move_index < len(moves) - 1
-            ):
+            if self.use_alpha_beta and beta <= alpha and move_index < len(moves) - 1:
                 stats.prunes += 1
                 break
 
@@ -415,14 +409,14 @@ class MinimaxAgent(BaseAgent):
         if table is not None and key is not None:
             table.store(key, TranspositionEntry(depth, score, bound, best_move))
 
-    def _ordered_moves(
-        self, state: GameState, deadline: float | None
-    ) -> list[Move]:
+    def _ordered_moves(self, state: GameState, deadline: float | None) -> list[Move]:
         scored: list[CandidateScore] = []
         for move in generate_candidates(state.board, radius=self.radius):
             self._check_deadline(deadline)
             scored.append(
-                CandidateScore(move, score_move(state.board, move, state.current_player))
+                CandidateScore(
+                    move, score_move(state.board, move, state.current_player)
+                )
             )
             self._check_deadline(deadline)
         scored.sort(key=lambda candidate: (-candidate.score, candidate.move))
@@ -432,9 +426,7 @@ class MinimaxAgent(BaseAgent):
         return selected
 
     @staticmethod
-    def _terminal_score(
-        result: GameResult, root_player: int, ply: int
-    ) -> float | None:
+    def _terminal_score(result: GameResult, root_player: int, ply: int) -> float | None:
         if result is GameResult.IN_PROGRESS:
             return None
         if result is GameResult.DRAW:

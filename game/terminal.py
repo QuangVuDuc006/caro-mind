@@ -42,7 +42,9 @@ def render_board(snapshot: GameSnapshot) -> str:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Play a local game of CaroMind")
-    parser.add_argument("--size", type=_board_size, default=15, help="board size (minimum: 5)")
+    parser.add_argument(
+        "--size", type=_board_size, default=15, help="board size (minimum: 5)"
+    )
     args = parser.parse_args(argv)
     state = GameState(size=args.size)
 
@@ -52,7 +54,9 @@ def main(argv: list[str] | None = None) -> None:
         print(render_board(snapshot))
         if snapshot.result is not GameResult.IN_PROGRESS:
             print(f"Result: {snapshot.result.value}")
-        command = input(f"Player {'X' if state.current_player == PLAYER_X else 'O'}> ").strip()
+        command = input(
+            f"Player {'X' if state.current_player == PLAYER_X else 'O'}> "
+        ).strip()
         if command.lower() == "quit":
             return
         if command.lower() == "undo":

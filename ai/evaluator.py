@@ -108,9 +108,7 @@ def evaluate_board(board: Board, player: int) -> float:
     if winner is not None:
         return WIN_SCORE if winner == player else -WIN_SCORE
 
-    attack, defense = (
-        (x_score, o_score) if player == PLAYER_X else (o_score, x_score)
-    )
+    attack, defense = (x_score, o_score) if player == PLAYER_X else (o_score, x_score)
     non_terminal = attack - DEFENSE_WEIGHT * defense
     return max(-WIN_SCORE + 1.0, min(WIN_SCORE - 1.0, non_terminal))
 
@@ -211,7 +209,9 @@ def score_move(board: Board, move: Move, player: int) -> float:
     )
 
 
-def rank_moves(board: Board, moves: Iterable[Move], player: int) -> list[CandidateScore]:
+def rank_moves(
+    board: Board, moves: Iterable[Move], player: int
+) -> list[CandidateScore]:
     """Return scored moves in descending-score, row-major tie order."""
     ranked = [CandidateScore(move, score_move(board, move, player)) for move in moves]
     ranked.sort(key=lambda candidate: (-candidate.score, candidate.move))
