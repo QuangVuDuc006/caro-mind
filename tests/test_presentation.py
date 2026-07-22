@@ -6,6 +6,8 @@ from ui.presentation import (
     derive_analysis_view,
     derive_status_view,
     decision_heatmap,
+    format_evaluation,
+    last_move_text,
 )
 
 
@@ -150,3 +152,14 @@ def test_decision_heatmap_is_empty_or_normalized_from_candidates():
     assert set(heatmap) == {candidate.move for candidate in _decision().candidates}
     assert min(heatmap.values()) == 0.0
     assert max(heatmap.values()) == 1.0
+
+
+def test_evaluation_and_last_move_copy_are_owned_by_presentation():
+    assert format_evaluation(999_999_999.0) == "Winning move"
+    assert format_evaluation(-999_999_999.0) == "Forced loss"
+    assert format_evaluation(12.5) == "+12.50"
+
+    state = GameState()
+    assert last_move_text(state.snapshot()) == "X opens the game."
+    state.make_move(2, 3)
+    assert last_move_text(state.snapshot()) == "Last move · row 3, column 4"

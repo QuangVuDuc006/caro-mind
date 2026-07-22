@@ -21,13 +21,12 @@ from config import (
 )
 from game.constants import EMPTY, PLAYER_O, PLAYER_X
 from game.errors import GameError
-from game.game_state import GameMode, GameResult
+from game.game_state import GameMode
 
 from . import theme
 from .ai_coordinator import AICoordinator, AIAgent
 from .app_layout import AppLayout, calculate_app_layout
 from .board_renderer import BoardRenderer
-from .components import Button, Selector
 from .control_panel import ControlAction, ControlPanel, ControlViewState
 from .game_controller import GameController, MatchLogger
 from .presentation import (
@@ -36,8 +35,6 @@ from .presentation import (
     decision_heatmap,
     derive_analysis_view,
     derive_status_view,
-    format_evaluation,
-    last_move_text,
 )
 
 
@@ -93,89 +90,18 @@ class PygameApp(GameController):
         self.metric_font = pygame.font.SysFont(theme.FONT_MONO, 14, bold=True)
 
         self.control_panel = ControlPanel()
-        self._layout: AppLayout | None = None
+        self.layout: AppLayout
         self._reflow(*self.screen.get_size())
 
     def _reflow(self, width: int, height: int) -> None:
-        self._layout = calculate_app_layout(
+        self.layout = calculate_app_layout(
             width,
             height,
             board_size=self.state.board.size,
             analytics_expanded=self.analytics_expanded,
         )
-        self.control_panel.apply_layout(self._layout)
+        self.control_panel.apply_layout(self.layout)
         self._sync_control_labels()
-
-    @property
-    def layout(self) -> AppLayout:
-        assert self._layout is not None
-        return self._layout
-
-    @property
-    def geometry(self):
-        return self.layout.geometry
-
-    @property
-    def panel_rect(self) -> pygame.Rect:
-        return pygame.Rect(self.layout.panel_rect)
-
-    @property
-    def analytics_rect(self) -> pygame.Rect:
-        return pygame.Rect(self.layout.analytics_rect)
-
-    @property
-    def controls_collapsed_for_analysis(self) -> bool:
-        return self.layout.controls_collapsed
-
-    @property
-    def mode_button(self) -> Selector:
-        return self.control_panel.mode_button
-
-    @property
-    def size_button(self) -> Selector:
-        return self.control_panel.size_button
-
-    @property
-    def side_button(self) -> Selector:
-        return self.control_panel.side_button
-
-    @property
-    def difficulty_button(self) -> Selector:
-        return self.control_panel.difficulty_button
-
-    @property
-    def heatmap_button(self) -> Button:
-        return self.control_panel.heatmap_button
-
-    @property
-    def pause_button(self) -> Button:
-        return self.control_panel.pause_button
-
-    @property
-    def undo_button(self) -> Button:
-        return self.control_panel.undo_button
-
-    @property
-    def restart_button(self) -> Button:
-        return self.control_panel.restart_button
-
-    @property
-    def analytics_button(self) -> Button:
-        return self.control_panel.analytics_button
-
-    @property
-    def focusable_controls(self) -> tuple[Selector | Button, ...]:
-        return self.control_panel.visible_controls
-
-    def _set_focus(self, index: int) -> None:
-        controls = self.focusable_controls
-        if not controls:
-            self.control_panel.clear_focus()
-            return
-        self.control_panel.focus_control(controls[index % len(controls)])
-
-    def _move_focus(self, step: int) -> None:
-        self.control_panel.move_focus(step)
 
     def _execute_action(self, action: ControlAction) -> None:
         if action is ControlAction.MODE:
@@ -221,7 +147,7 @@ class PygameApp(GameController):
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_TAB:
                 step = -1 if event.mod & pygame.KMOD_SHIFT else 1
-                self._move_focus(step)
+                self.control_panel.move_focus(step)
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 action = self.control_panel.activate_focused()
                 if action is not None:
@@ -233,7 +159,9 @@ class PygameApp(GameController):
             return
         if event.type == pygame.MOUSEMOTION:
             cell = (
-                self.geometry.point_to_cell(*event.pos) if self.is_human_turn else None
+                self.layout.geometry.point_to_cell(*event.pos)
+                if self.is_human_turn
+                else None
             )
             playable = (
                 cell is not None and self.state.board.cells[cell[0]][cell[1]] == EMPTY
@@ -250,7 +178,7 @@ class PygameApp(GameController):
             self._execute_action(action)
             return
 
-        cell = self.geometry.point_to_cell(*event.pos)
+        cell = self.layout.geometry.point_to_cell(*event.pos)
         if cell is None:
             return
         try:
@@ -280,7 +208,7 @@ class PygameApp(GameController):
         self.renderer.draw(
             self.screen,
             snapshot,
-            self.geometry,
+            self.layout.geometry,
             hover_cell=self.hover_cell if self.is_human_turn else None,
             heatmap=self.current_heatmap if self.heatmap_enabled else None,
             preview_player=snapshot.current_player if self.is_human_turn else None,
@@ -297,22 +225,23 @@ class PygameApp(GameController):
         return 1.0 - (1.0 - linear) ** 3
 
     def _draw_panel(self, snapshot) -> None:
+        panel_rect = pygame.Rect(self.layout.panel_rect)
         pygame.draw.rect(
             self.screen,
             theme.SURFACE,
-            self.panel_rect,
+            panel_rect,
             border_radius=theme.RADIUS_PANEL,
         )
         pygame.draw.rect(
             self.screen,
             theme.BORDER,
-            self.panel_rect,
+            panel_rect,
             width=1,
             border_radius=theme.RADIUS_PANEL,
         )
         padding = self.layout.padding
-        x = self.panel_rect.left + padding
-        y = self.panel_rect.top + 11
+        x = panel_rect.left + padding
+        y = panel_rect.top + 11
         mark = pygame.Rect(x, y + 4, 5, 24)
         pygame.draw.rect(self.screen, theme.ACCENT, mark, border_radius=3)
         title = self.title_font.render("CaroMind", True, theme.TEXT)
@@ -331,7 +260,17 @@ class PygameApp(GameController):
             status_rect,
             border_radius=12,
         )
-        status_view = self._status_view(snapshot)
+        status_view = derive_status_view(
+            snapshot,
+            mode=self.state.mode,
+            is_human_turn=self.is_human_turn,
+            is_ai_turn=self.is_ai_turn,
+            pending=self.coordinator.pending,
+            paused=self.paused,
+            issue=self.issue,
+            notice=self.notice,
+            status_message=self.status_message,
+        )
         status_color = self._tone_color(status_view.tone)
         indicator_width = 4
         if self.coordinator.pending and not self.reduced_motion:
@@ -361,10 +300,10 @@ class PygameApp(GameController):
         )
 
         for selector in (
-            self.mode_button,
-            self.size_button,
-            self.side_button,
-            self.difficulty_button,
+            self.control_panel.mode_button,
+            self.control_panel.size_button,
+            self.control_panel.side_button,
+            self.control_panel.difficulty_button,
         ):
             selector.draw(
                 self.screen,
@@ -373,19 +312,29 @@ class PygameApp(GameController):
                 mouse_position,
             )
 
-        self.heatmap_button.draw(self.screen, self.small_font, mouse_position)
-        self.pause_button.draw(self.screen, self.small_font, mouse_position)
-        self.undo_button.draw(self.screen, self.body_font, mouse_position)
-        self.restart_button.draw(self.screen, self.body_font, mouse_position)
-        self.analytics_button.draw(self.screen, self.small_font, mouse_position)
-        analysis_view = self._analysis_view()
+        self.control_panel.heatmap_button.draw(
+            self.screen, self.small_font, mouse_position
+        )
+        self.control_panel.pause_button.draw(
+            self.screen, self.small_font, mouse_position
+        )
+        self.control_panel.undo_button.draw(self.screen, self.body_font, mouse_position)
+        self.control_panel.restart_button.draw(
+            self.screen, self.body_font, mouse_position
+        )
+        self.control_panel.analytics_button.draw(
+            self.screen, self.small_font, mouse_position
+        )
+        analysis_view = derive_analysis_view(
+            self.last_decision,
+            pending=self.coordinator.pending,
+            issue=self.issue,
+        )
+        analytics_rect = pygame.Rect(self.layout.analytics_rect)
         if self.analytics_expanded:
-            self._draw_analytics(self.analytics_rect, analysis_view)
+            self._draw_analytics(analytics_rect, analysis_view)
         else:
-            self._draw_analysis_summary(self.analytics_rect, analysis_view)
-
-    def analytics_lines(self) -> tuple[str, ...]:
-        return self._analysis_view().lines
+            self._draw_analysis_summary(analytics_rect, analysis_view)
 
     def _draw_analysis_summary(
         self,
@@ -518,9 +467,6 @@ class PygameApp(GameController):
             )
             candidate_y += 17
 
-    def analysis_title(self) -> str:
-        return self._analysis_view().title
-
     def _draw_metric(
         self,
         label: str,
@@ -547,30 +493,6 @@ class PygameApp(GameController):
                 fitted = fitted[:-1]
             fitted = f"{fitted}..." if fitted else ""
         self.screen.blit(font.render(fitted, True, color), (x, y))
-
-    def match_status(self, snapshot) -> tuple[str, tuple[int, int, int]]:
-        view = self._status_view(snapshot)
-        return view.title, self._tone_color(view.tone)
-
-    def _status_view(self, snapshot):
-        return derive_status_view(
-            snapshot,
-            mode=self.state.mode,
-            is_human_turn=self.is_human_turn,
-            is_ai_turn=self.is_ai_turn,
-            pending=self.coordinator.pending,
-            paused=self.paused,
-            issue=self.issue,
-            notice=self.notice,
-            status_message=self.status_message,
-        )
-
-    def _analysis_view(self) -> AnalysisView:
-        return derive_analysis_view(
-            self.last_decision,
-            pending=self.coordinator.pending,
-            issue=self.issue,
-        )
 
     @staticmethod
     def _tone_color(tone: StatusTone) -> tuple[int, int, int]:
@@ -618,7 +540,7 @@ class PygameApp(GameController):
                 heatmap_enabled=self.heatmap_enabled,
                 paused=self.paused,
                 analytics_expanded=self.analytics_expanded,
-                controls_visible=not self.controls_collapsed_for_analysis,
+                controls_visible=not self.layout.controls_collapsed,
                 has_moves=bool(self.state.board.moves),
                 result=self.state.result,
                 retryable_issue=retryable_issue,
@@ -629,25 +551,6 @@ class PygameApp(GameController):
     def _next_value(value, values):
         index = values.index(value)
         return values[(index + 1) % len(values)]
-
-    @staticmethod
-    def _format_evaluation(value: float) -> str:
-        return format_evaluation(value)
-
-    @staticmethod
-    def _status(snapshot) -> tuple[str, tuple[int, int, int]]:
-        if snapshot.result is GameResult.X_WINS:
-            return "X wins", theme.ACCENT
-        if snapshot.result is GameResult.O_WINS:
-            return "O wins", theme.ACCENT
-        if snapshot.result is GameResult.DRAW:
-            return "Draw", theme.TEXT
-        player = "X" if snapshot.current_player == PLAYER_X else "O"
-        return f"{player} to move", theme.TEXT
-
-    @staticmethod
-    def _last_move_text(snapshot) -> str:
-        return last_move_text(snapshot)
 
     def run(self) -> None:
         try:

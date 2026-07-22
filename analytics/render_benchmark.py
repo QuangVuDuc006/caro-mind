@@ -174,7 +174,7 @@ def run_render_benchmark(*, frames: int, warmup: int = 10) -> dict[str, object]:
                 "video_driver": driver,
                 "window_size": list(WINDOW_SIZE),
                 "board_size": BOARD_SIZE,
-                "board_pixels": app.geometry.pixels,
+                "board_pixels": app.layout.geometry.pixels,
                 **_driver_context(driver),
             },
             "configuration": {"frames": frames, "warmup_frames": warmup},

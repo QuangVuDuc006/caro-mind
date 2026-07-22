@@ -121,7 +121,7 @@ def test_app_handles_board_click_undo_and_restart_with_mouse():
     app = PygameApp(size=15)
     try:
         app.render()
-        center = app.geometry.cell_center(7, 7)
+        center = app.layout.geometry.cell_center(7, 7)
         app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=center))
         assert app.state.snapshot().cells[7][7] == PLAYER_X
 
@@ -129,7 +129,7 @@ def test_app_handles_board_click_undo_and_restart_with_mouse():
             pygame.event.Event(
                 pygame.MOUSEBUTTONUP,
                 button=1,
-                pos=app.undo_button.rect.center,
+                pos=app.control_panel.undo_button.rect.center,
             )
         )
         assert app.state.snapshot().cells[7][7] == EMPTY
@@ -139,7 +139,7 @@ def test_app_handles_board_click_undo_and_restart_with_mouse():
             pygame.event.Event(
                 pygame.MOUSEBUTTONUP,
                 button=1,
-                pos=app.restart_button.rect.center,
+                pos=app.control_panel.restart_button.rect.center,
             )
         )
         snapshot = app.state.snapshot()
@@ -152,7 +152,7 @@ def test_app_handles_board_click_undo_and_restart_with_mouse():
 def test_app_recalculates_board_geometry_on_resize():
     app = PygameApp(size=20)
     try:
-        original = app.geometry
+        original = app.layout.geometry
         app.hover_cell = (7, 7)
         app.handle_event(
             pygame.event.Event(
@@ -163,8 +163,10 @@ def test_app_recalculates_board_geometry_on_resize():
             )
         )
         assert pygame.display.get_surface().get_size() == (1000, 700)
-        assert app.geometry != original
-        assert app.geometry.cell_at(*app.geometry.cell_center(19, 19)) == (19, 19)
+        assert app.layout.geometry != original
+        assert app.layout.geometry.cell_at(
+            *app.layout.geometry.cell_center(19, 19)
+        ) == (19, 19)
         assert app.hover_cell is None
     finally:
         app.close()
@@ -187,18 +189,20 @@ def test_minimum_resized_layout_renders_with_separate_board_and_panel():
             MIN_WINDOW_SIZE[0],
             MIN_NARROW_WINDOW_HEIGHT,
         )
+        geometry = app.layout.geometry
         board_rect = pygame.Rect(
-            app.geometry.left,
-            app.geometry.top,
-            app.geometry.pixels,
-            app.geometry.pixels,
+            geometry.left,
+            geometry.top,
+            geometry.pixels,
+            geometry.pixels,
         )
+        panel_rect = pygame.Rect(app.layout.panel_rect)
         assert app.screen.get_rect().contains(board_rect)
-        assert app.screen.get_rect().contains(app.panel_rect)
-        assert not board_rect.colliderect(app.panel_rect)
-        assert board_rect.bottom < app.panel_rect.top
-        for control in app.focusable_controls:
-            assert app.panel_rect.contains(control.rect)
+        assert app.screen.get_rect().contains(panel_rect)
+        assert not board_rect.colliderect(panel_rect)
+        assert board_rect.bottom < panel_rect.top
+        for control in app.control_panel.visible_controls:
+            assert panel_rect.contains(control.rect)
     finally:
         app.close()
 
@@ -215,16 +219,20 @@ def test_narrow_layout_keeps_square_board_above_controls():
             )
         )
 
+        geometry = app.layout.geometry
         board_rect = pygame.Rect(
-            app.geometry.left,
-            app.geometry.top,
-            app.geometry.pixels,
-            app.geometry.pixels,
+            geometry.left,
+            geometry.top,
+            geometry.pixels,
+            geometry.pixels,
         )
+        panel_rect = pygame.Rect(app.layout.panel_rect)
         assert board_rect.width == board_rect.height
-        assert board_rect.bottom < app.panel_rect.top
-        assert app.panel_rect.width <= app.screen.get_width() - 20
-        assert all(control.rect.height >= 44 for control in app.focusable_controls)
+        assert board_rect.bottom < panel_rect.top
+        assert panel_rect.width <= app.screen.get_width() - 20
+        assert all(
+            control.rect.height >= 44 for control in app.control_panel.visible_controls
+        )
         app.render()
     finally:
         app.close()
@@ -239,12 +247,12 @@ def test_analysis_is_collapsed_by_default_and_toggles_from_control():
             pygame.event.Event(
                 pygame.MOUSEBUTTONUP,
                 button=1,
-                pos=app.analytics_button.rect.center,
+                pos=app.control_panel.analytics_button.rect.center,
             )
         )
 
         assert app.analytics_expanded
-        assert app.analytics_button.label == "Hide analysis"
+        assert app.control_panel.analytics_button.label == "Hide analysis"
         app.render()
     finally:
         app.close()
@@ -265,14 +273,14 @@ def test_narrow_analysis_disclosure_replaces_controls_with_full_details():
             pygame.event.Event(
                 pygame.MOUSEBUTTONUP,
                 button=1,
-                pos=app.analytics_button.rect.center,
+                pos=app.control_panel.analytics_button.rect.center,
             )
         )
 
         assert app.analytics_expanded
-        assert app.analytics_rect.height >= 250
-        assert not app.mode_button.enabled
-        assert app.analytics_button.enabled
+        assert app.layout.analytics_rect[3] >= 250
+        assert not app.control_panel.mode_button.enabled
+        assert app.control_panel.analytics_button.enabled
         app.render()
     finally:
         app.close()
@@ -293,16 +301,17 @@ def test_escape_from_narrow_analysis_restores_setup_and_action_controls():
             pygame.event.Event(
                 pygame.MOUSEBUTTONUP,
                 button=1,
-                pos=app.analytics_button.rect.center,
+                pos=app.control_panel.analytics_button.rect.center,
             )
         )
 
         app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE, mod=0))
 
         assert not app.analytics_expanded
-        assert not app.controls_collapsed_for_analysis
-        for control in app.focusable_controls:
-            assert app.panel_rect.contains(control.rect)
+        assert not app.layout.controls_collapsed
+        panel_rect = pygame.Rect(app.layout.panel_rect)
+        for control in app.control_panel.visible_controls:
+            assert panel_rect.contains(control.rect)
     finally:
         app.close()
 
@@ -312,7 +321,7 @@ def test_keyboard_focus_and_activation_cycle_setup_controls():
     try:
         original_mode = app.state.mode
         app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=0))
-        assert app.mode_button.focused
+        assert app.control_panel.mode_button.focused
 
         app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
 
@@ -327,9 +336,9 @@ def test_desktop_focused_control_cannot_activate_after_expanded_narrow_resize():
         app.analytics_expanded = True
         app._reflow(1180, 760)
         app._sync_control_labels()
-        app._set_focus(0)
+        app.control_panel.focus_control(app.control_panel.mode_button)
         original_mode = app.state.mode
-        assert app.mode_button.focused
+        assert app.control_panel.mode_button.focused
 
         app.handle_event(
             pygame.event.Event(
@@ -342,62 +351,15 @@ def test_desktop_focused_control_cannot_activate_after_expanded_narrow_resize():
         app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=0))
 
         assert app.state.mode is original_mode
-        assert not app.mode_button.focused
-        assert app.focusable_controls == (app.analytics_button,)
+        assert not app.control_panel.mode_button.focused
+        assert app.control_panel.visible_controls == (
+            app.control_panel.analytics_button,
+        )
 
         app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_TAB, mod=0))
-        assert app.analytics_button.focused
+        assert app.control_panel.analytics_button.focused
     finally:
         app.close()
-
-
-def test_match_status_distinguishes_human_ai_and_paused_turns():
-    human_app = PygameApp(
-        mode=GameMode.HUMAN_VS_AI,
-        difficulty="easy",
-        agents={PLAYER_O: _InstantAgent()},
-    )
-    ai_app = PygameApp(
-        mode=GameMode.AI_VS_AI,
-        difficulty="easy",
-        agents={PLAYER_X: _InstantAgent(), PLAYER_O: _InstantAgent()},
-    )
-    try:
-        assert human_app.match_status(human_app.state.snapshot())[0] == "Your turn"
-        human_app.apply_human_move(7, 7)
-        human_app.schedule_ai_if_needed()
-        assert human_app.match_status(human_app.state.snapshot())[0] == "AI is thinking"
-
-        ai_app.toggle_pause()
-        assert ai_app.match_status(ai_app.state.snapshot())[0] == "Paused"
-    finally:
-        human_app.close()
-        ai_app.close()
-
-
-def test_forced_win_evaluation_uses_a_readable_label():
-    assert PygameApp._format_evaluation(999_999_999.0) == "Winning move"
-    assert PygameApp._format_evaluation(-999_999_999.0) == "Forced loss"
-    assert PygameApp._format_evaluation(12.5) == "+12.50"
-
-
-def test_status_and_last_move_text_follow_the_snapshot():
-    state = GameState(size=15)
-    snapshot = state.snapshot()
-    assert PygameApp._status(snapshot)[0] == "X to move"
-    assert PygameApp._last_move_text(snapshot) == "X opens the game."
-
-    state.make_move(2, 3)
-    snapshot = state.snapshot()
-    assert PygameApp._status(snapshot)[0] == "O to move"
-    assert PygameApp._last_move_text(snapshot) == "Last move · row 3, column 4"
-
-    state = GameState(size=15)
-    for col in range(4):
-        state.make_move(3, col)
-        state.make_move(4, col)
-    state.make_move(3, 4)
-    assert PygameApp._status(state.snapshot())[0] == "X wins"
 
 
 def test_cli_parses_size_mode_and_seed():
@@ -436,7 +398,7 @@ def test_cli_accepts_ai_modes_without_initializing_pygame(mode):
 def test_pointer_state_marks_only_empty_playable_cells_as_clickable():
     app = PygameApp(size=15)
     try:
-        center = app.geometry.cell_to_center(7, 7)
+        center = app.layout.geometry.cell_to_center(7, 7)
         app.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=center))
         assert app.pointer_is_playable
 
@@ -529,10 +491,10 @@ def test_pending_ai_keeps_position_changing_controls_enabled():
 
         app.render()
 
-        assert app.mode_button.enabled
-        assert app.size_button.enabled
-        assert app.difficulty_button.enabled
-        assert app.undo_button.enabled
+        assert app.control_panel.mode_button.enabled
+        assert app.control_panel.size_button.enabled
+        assert app.control_panel.difficulty_button.enabled
+        assert app.control_panel.undo_button.enabled
     finally:
         agent.release.set()
         app.close()
@@ -573,8 +535,8 @@ def test_worker_issue_enables_retry_ai_control():
 
         assert app.issue is not None
         assert app.issue.retryable
-        assert app.pause_button.enabled
-        assert app.pause_button.label == "Retry AI"
+        assert app.control_panel.pause_button.enabled
+        assert app.control_panel.pause_button.label == "Retry AI"
     finally:
         app.close()
 
@@ -595,10 +557,8 @@ def test_match_log_issue_does_not_offer_retry_ai_or_clear_on_toggle():
 
         assert issue is not None
         assert not issue.retryable
-        assert app.match_status(app.state.snapshot())[0] == "Match log unavailable"
-        assert app.analysis_title() == "Match log unavailable"
-        assert not app.pause_button.enabled
-        assert app.pause_button.label != "Retry AI"
+        assert not app.control_panel.pause_button.enabled
+        assert app.control_panel.pause_button.label != "Retry AI"
 
         app.toggle_pause()
 
@@ -634,10 +594,10 @@ def test_setup_controls_cycle_mode_size_side_and_difficulty():
     try:
         app.render()
         for button in (
-            app.mode_button,
-            app.size_button,
-            app.side_button,
-            app.difficulty_button,
+            app.control_panel.mode_button,
+            app.control_panel.size_button,
+            app.control_panel.side_button,
+            app.control_panel.difficulty_button,
         ):
             app.handle_event(
                 pygame.event.Event(
@@ -680,52 +640,12 @@ def test_board_mouse_click_is_ignored_while_ai_owns_the_turn():
         agents={PLAYER_O: _InstantAgent()},
     )
     try:
-        first = app.geometry.cell_center(7, 7)
-        second = app.geometry.cell_center(7, 8)
+        first = app.layout.geometry.cell_center(7, 7)
+        second = app.layout.geometry.cell_center(7, 8)
         app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=first))
         app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=second))
 
         assert app.state.board.occupied_count == 1
         assert app.state.current_player == PLAYER_O
-    finally:
-        app.close()
-
-
-def test_analytics_text_includes_decision_candidates_pv_and_all_metrics():
-    app = PygameApp(mode=GameMode.AI_VS_AI, difficulty="easy")
-    try:
-        app.apply_ai_decision(
-            AIDecision(
-                move=(7, 7),
-                evaluation=12.5,
-                candidates=(
-                    CandidateScore((7, 7), 12.5),
-                    CandidateScore((7, 0), 11.5),
-                    CandidateScore((7, 1), 10.5),
-                    CandidateScore((7, 2), 9.5),
-                    CandidateScore((7, 3), 8.5),
-                ),
-                metrics=SearchMetrics(
-                    depth=3,
-                    nodes=40,
-                    prunes=9,
-                    table_hits=4,
-                    elapsed_seconds=0.125,
-                ),
-                principal_variation=((7, 7), (7, 8)),
-                agent_name="metrics-ai",
-            )
-        )
-
-        text = "\n".join(app.analytics_lines())
-        assert "Selected" in text
-        assert "Eval" in text
-        assert "Depth" in text
-        assert "Nodes" in text
-        assert "Prunes" in text
-        assert "Table hits" in text
-        assert "Elapsed" in text
-        assert "PV" in text
-        assert all(f"#{rank}" in text for rank in range(1, 6))
     finally:
         app.close()

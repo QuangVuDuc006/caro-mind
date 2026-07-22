@@ -5,12 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
-from math import isfinite
 from time import perf_counter
 from typing import Protocol
 
 from ai.factory import create_agent
-from ai.models import AIDecision, CandidateScore, SearchMetrics
+from ai.models import AIDecision
 from analytics.models import MatchRecord, PlayerDescriptor
 from config import AI_DIFFICULTIES, DEFAULT_AI_DIFFICULTY, SUPPORTED_BOARD_SIZES
 from game.constants import EMPTY, PLAYER_O, PLAYER_X
@@ -18,6 +17,7 @@ from game.errors import GameFinishedError, WrongTurnError
 from game.game_state import GameMode, GameResult, GameState
 
 from .ai_coordinator import AICoordinator, AIAgent
+from .decision_contract import validate_decision_payload
 
 
 class IssueKind(str, Enum):
@@ -161,11 +161,7 @@ class GameController:
     def apply_ai_decision(self, decision: AIDecision) -> None:
         if not self.is_ai_turn:
             raise WrongTurnError("The current turn is not controlled by AI")
-        if not isinstance(decision, AIDecision):
-            raise ValueError("AI must return an AIDecision")
-        self._validate_decision_payload(decision)
-        move = decision.move
-        assert move is not None  # Payload validation narrows the immutable record.
+        move = validate_decision_payload(decision, self.state)
         row, column = move
         if self.state.board.cells[row][column] != EMPTY:
             raise ValueError(f"AI move is occupied: {move}")
@@ -391,108 +387,6 @@ class GameController:
             name=self.difficulty.title(),
             agent_name=self._observed_agent_names.get(player, type(agent).__name__),
         )
-
-    def _validate_decision_payload(self, decision: AIDecision) -> None:
-        selected_move = self._validate_position("move", decision.move)
-        self._validate_finite_number("evaluation", decision.evaluation)
-        if not isinstance(decision.candidates, tuple):
-            raise ValueError("AI decision candidates must be a tuple")
-        candidate_positions: set[tuple[int, int]] = set()
-        selected_scores: list[float | int] = []
-        for index, candidate in enumerate(decision.candidates):
-            if not isinstance(candidate, CandidateScore):
-                raise ValueError(f"AI candidate {index} must be a CandidateScore")
-            position = self._validate_position(
-                f"candidate {index} move", candidate.move
-            )
-            if position in candidate_positions:
-                raise ValueError(f"AI candidate moves must be unique: {position}")
-            candidate_positions.add(position)
-            row, column = position
-            if self.state.board.cells[row][column] != EMPTY:
-                raise ValueError(f"AI candidate move is occupied: {position}")
-            self._validate_finite_number(f"candidate {index} score", candidate.score)
-            if position == selected_move:
-                selected_scores.append(candidate.score)
-        if len(selected_scores) != 1:
-            raise ValueError("AI selected move must appear exactly once in candidates")
-        if selected_scores[0] != decision.evaluation:
-            raise ValueError("AI selected candidate score must match evaluation")
-
-        metrics = decision.metrics
-        if not isinstance(metrics, SearchMetrics):
-            raise ValueError("AI decision metrics must be SearchMetrics")
-        for field in ("depth", "nodes", "prunes", "table_hits"):
-            value = getattr(metrics, field)
-            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                raise ValueError(f"metrics.{field} must be a non-negative integer")
-        self._validate_finite_number(
-            "metrics.elapsed_seconds",
-            metrics.elapsed_seconds,
-            nonnegative=True,
-        )
-
-        if not isinstance(decision.principal_variation, tuple):
-            raise ValueError("AI principal variation must be a tuple")
-        if not decision.principal_variation:
-            raise ValueError("AI principal variation must not be empty")
-        if decision.principal_variation[0] != selected_move:
-            raise ValueError("AI principal variation must begin with selected move")
-        variation_state = self.state.copy()
-        for index, position in enumerate(decision.principal_variation):
-            row, column = self._validate_position(
-                f"principal variation {index}", position
-            )
-            if variation_state.result is not GameResult.IN_PROGRESS:
-                raise ValueError(
-                    "AI principal variation cannot continue after a terminal move"
-                )
-            if variation_state.board.cells[row][column] != EMPTY:
-                raise ValueError(
-                    f"AI principal variation move is occupied: {(row, column)}"
-                )
-            variation_state.make_move(row, column)
-        if not isinstance(decision.agent_name, str) or not decision.agent_name.strip():
-            raise ValueError("AI agent_name must be a non-empty string")
-
-    def _validate_position(
-        self,
-        name: str,
-        position: object,
-    ) -> tuple[int, int]:
-        if (
-            not isinstance(position, tuple)
-            or len(position) != 2
-            or any(
-                isinstance(value, bool) or not isinstance(value, int)
-                for value in position
-            )
-        ):
-            raise ValueError(f"AI {name} must be an integer coordinate tuple")
-        row, column = position
-        if not self.state.board.in_bounds(row, column):
-            raise ValueError(f"AI {name} is out of bounds: {position}")
-        return row, column
-
-    @staticmethod
-    def _validate_finite_number(
-        name: str,
-        value: object,
-        *,
-        nonnegative: bool = False,
-    ) -> float:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            qualifier = "finite non-negative" if nonnegative else "finite"
-            raise ValueError(f"{name} must be a {qualifier} number")
-        try:
-            normalized = float(value)
-        except (TypeError, ValueError, OverflowError) as error:
-            qualifier = "finite non-negative" if nonnegative else "finite"
-            raise ValueError(f"{name} must be a {qualifier} number") from error
-        if not isfinite(normalized) or (nonnegative and normalized < 0):
-            qualifier = "finite non-negative" if nonnegative else "finite"
-            raise ValueError(f"{name} must be a {qualifier} number")
-        return normalized
 
 
 __all__ = [
