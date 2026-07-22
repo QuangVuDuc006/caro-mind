@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import Iterable, Sequence
 
 from ai.expert_agent import ExpertAgent
 from ai.heuristic_agent import HeuristicAgent
 from ai.minimax_agent import MinimaxAgent
+from analytics.report_io import positive_integer as _positive_integer
+from analytics.report_io import write_json as _write_json
 from analytics.tactical_fixtures import TacticalFixture, tactical_fixtures
 from config import HARD_CANDIDATE_RADIUS, HARD_SEARCH_DEPTH, HARD_SEARCH_TOP_K
 from game.game_state import GameMode, GameResult, GameState
@@ -527,37 +527,6 @@ def _format_controlled_record(record: dict[str, object]) -> str:
         f"{second['prunes']} prunes/{second['table_hits']} hits/"
         f"{second['elapsed_seconds']:.6f}s  equal move/score"
     )
-
-
-def _positive_integer(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return value
-
-
-def _write_json(path: Path, payload: dict[str, object]) -> None:
-    serialized = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
-    try:
-        with NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-            temporary_file.write(serialized)
-            temporary_file.flush()
-            os.fsync(temporary_file.fileno())
-        os.replace(temporary_path, path)
-        temporary_path = None
-    finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
 
 
 def _build_parser() -> argparse.ArgumentParser:

@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 import subprocess
 import sys
 
@@ -169,78 +168,6 @@ def test_benchmark_cli_emits_json_and_writes_the_same_report(tmp_path, capsys):
     assert "node reduction" in captured.err.lower()
     assert "ordering" in captured.err.lower()
     assert "transposition table" in captured.err.lower()
-
-
-def test_benchmark_report_failure_before_replace_preserves_destination_and_cleans_temp(
-    tmp_path, monkeypatch
-):
-    destination = tmp_path / "benchmark.json"
-    original_bytes = b'{"existing": true}\n'
-    destination.write_bytes(original_bytes)
-    replace_called = False
-
-    def fail_fsync(file_descriptor):
-        raise OSError("forced pre-replace failure")
-
-    def record_replace(source, target):
-        nonlocal replace_called
-        replace_called = True
-
-    monkeypatch.setattr(benchmark_module.os, "fsync", fail_fsync)
-    monkeypatch.setattr(benchmark_module.os, "replace", record_replace)
-
-    with pytest.raises(OSError, match="forced pre-replace failure"):
-        benchmark_module._write_json(destination, {"schema_version": 1})
-
-    assert replace_called is False
-    assert destination.read_bytes() == original_bytes
-    assert list(tmp_path.iterdir()) == [destination]
-
-
-def test_benchmark_report_replaces_from_same_directory(tmp_path, monkeypatch):
-    destination = tmp_path / "nested" / "benchmark.json"
-    original_replace = benchmark_module.os.replace
-    replace_paths = []
-
-    def record_replace(source, target):
-        replace_paths.append((Path(source), Path(target)))
-        original_replace(source, target)
-
-    monkeypatch.setattr(benchmark_module.os, "replace", record_replace)
-
-    benchmark_module._write_json(destination, {"schema_version": 1})
-
-    source, target = replace_paths.pop()
-    assert source.parent == destination.parent
-    assert target == destination
-    assert json.loads(destination.read_text(encoding="utf-8")) == {"schema_version": 1}
-    assert list(destination.parent.iterdir()) == [destination]
-
-
-def test_benchmark_report_replace_failure_preserves_destination_and_cleans_temp(
-    tmp_path, monkeypatch
-):
-    destination = tmp_path / "benchmark.json"
-    original_bytes = b'{"existing": true}\n'
-    destination.write_bytes(original_bytes)
-    replacement_source = None
-
-    def fail_replace(source, target):
-        nonlocal replacement_source
-        replacement_source = Path(source)
-        assert replacement_source.parent == destination.parent
-        assert Path(target) == destination
-        raise OSError("forced replace failure")
-
-    monkeypatch.setattr(benchmark_module.os, "replace", fail_replace)
-
-    with pytest.raises(OSError, match="forced replace failure"):
-        benchmark_module._write_json(destination, {"schema_version": 1})
-
-    assert replacement_source is not None
-    assert not replacement_source.exists()
-    assert destination.read_bytes() == original_bytes
-    assert list(tmp_path.iterdir()) == [destination]
 
 
 @pytest.mark.parametrize(

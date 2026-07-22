@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from time import perf_counter
 from typing import ClassVar, Sequence, cast
 
@@ -21,9 +19,11 @@ from analytics.models import (
     MatchRecord,
     PlayerDescriptor,
     _nonnegative_finite_number,
-    _nonnegative_integer,
     _replay_history,
 )
+from analytics.report_io import nonnegative_integer as _nonnegative_integer
+from analytics.report_io import positive_integer as _positive_integer
+from analytics.report_io import write_json as _write_json
 from game.constants import EMPTY, PLAYER_O, PLAYER_X
 from game.game_state import GameMode, GameResult, GameState
 from game.move import Move
@@ -434,12 +434,6 @@ def _validate_agent_spec(spec: str) -> str:
     return normalized
 
 
-def _positive_integer(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return value
-
-
 def _validate_match_inputs(
     size: int, seed: int | None, move_cap: int, agent_a_player: int
 ) -> None:
@@ -469,31 +463,6 @@ def _validate_decision(decision: object, state: GameState) -> None:
         raise IllegalAgentMoveError(f"agent move is out of bounds: {move}")
     if state.board.cells[row][column] != EMPTY:
         raise IllegalAgentMoveError(f"agent move is occupied: {move}")
-
-
-def _write_json(path: Path, payload: dict[str, object]) -> None:
-    serialized = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
-    try:
-        with NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-            temporary_file.write(serialized)
-            temporary_file.flush()
-            os.fsync(temporary_file.fileno())
-        os.replace(temporary_path, path)
-        temporary_path = None
-    finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
 
 
 def _build_parser() -> argparse.ArgumentParser:

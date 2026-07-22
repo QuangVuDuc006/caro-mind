@@ -7,6 +7,7 @@ from math import isfinite
 from typing import ClassVar, cast
 from uuid import UUID, uuid4
 
+from analytics.report_io import nonnegative_integer as _nonnegative_integer
 from game.errors import GameError
 from game.game_state import GameResult, GameState
 from game.move import Move
@@ -156,12 +157,6 @@ def _nonnegative_finite_number(name: str, value: object) -> float:
     ):
         raise ValueError(f"{name} must be a finite non-negative number")
     return float(value)
-
-
-def _nonnegative_integer(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{name} must be a non-negative integer")
-    return value
 
 
 def _normalize_move(move: Coordinate | Move, board_size: int) -> Coordinate:

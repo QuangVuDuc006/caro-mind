@@ -11,7 +11,6 @@ import sys
 from collections.abc import Callable, Sequence
 from math import ceil
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from time import perf_counter_ns
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -21,6 +20,9 @@ os.environ.setdefault("CAROMIND_REDUCED_MOTION", "1")
 import pygame
 
 from ai.models import AIDecision, CandidateScore, SearchMetrics
+from analytics.report_io import nonnegative_integer as _nonnegative_integer
+from analytics.report_io import positive_integer as _positive_integer
+from analytics.report_io import write_json as _write_json
 from game.game_state import GameMode
 from ui.pygame_app import PygameApp
 
@@ -180,43 +182,6 @@ def run_render_benchmark(*, frames: int, warmup: int = 10) -> dict[str, object]:
         }
     finally:
         app.close()
-
-
-def _positive_integer(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} must be a positive integer")
-    return value
-
-
-def _nonnegative_integer(name: str, value: object) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise ValueError(f"{name} must be a non-negative integer")
-    return value
-
-
-def _write_json(path: Path, payload: dict[str, object]) -> None:
-    serialized = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
-    try:
-        with NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as temporary_file:
-            temporary_path = Path(temporary_file.name)
-            temporary_file.write(serialized)
-            temporary_file.flush()
-            os.fsync(temporary_file.fileno())
-        os.replace(temporary_path, path)
-        temporary_path = None
-    finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
 
 
 def _build_parser() -> argparse.ArgumentParser:
