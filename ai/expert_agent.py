@@ -14,8 +14,9 @@ from config import (
 )
 from game.game_state import GameResult, GameState
 
+from ._search_core import _SearchStats, _SearchTimeout
 from .evaluator import evaluate_board
-from .minimax_agent import MinimaxAgent, _SearchStats, _SearchTimeout
+from .minimax_agent import MinimaxAgent
 from .models import AIDecision, CandidateScore, SearchMetrics
 from .move_generator import generate_candidates
 from .transposition_table import TranspositionTable

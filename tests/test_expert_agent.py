@@ -3,10 +3,12 @@ from threading import Event
 
 import pytest
 
-import ai.minimax_agent as minimax_module
 import ai
+import ai._search_core as search_core_module
+from ai._search_core import _SearchStats, _SearchTimeout
 from ai.expert_agent import ExpertAgent
 from ai.minimax_agent import MinimaxAgent
+from ai.models import CandidateScore
 from ai.transposition_table import BoundType, TranspositionEntry, TranspositionTable
 from game.game_state import GameResult, GameState
 
@@ -33,7 +35,7 @@ def _run_shared_search(
     beta=inf,
     ply=0,
 ):
-    stats = minimax_module._SearchStats()
+    stats = _SearchStats()
     root_scores = []
     root_variations = {}
     score, principal_variation = agent._search(
@@ -116,7 +118,7 @@ def test_non_monotonic_top_k_membership_is_history_independent_with_cache(
         return 10.0 if first_move == (0, 0) else 100.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
     agent = ExpertAgent(
         max_depth=2,
         time_limit_seconds=1.0,
@@ -140,7 +142,7 @@ def test_non_monotonic_top_k_membership_is_history_independent_with_cache(
         table=None,
     )
 
-    expected_scores = (minimax_module.CandidateScore((0, 0), 10.0),)
+    expected_scores = (CandidateScore((0, 0), 10.0),)
     assert cached_stats.table_hits > 0
     assert cached_scores == uncached_scores == expected_scores
     assert cached_pv == uncached_pv == ((0, 0), (1, 0))
@@ -213,7 +215,7 @@ def test_timeout_publishes_only_last_fully_completed_iteration(monkeypatch):
         assert deadline is not None
         deadlines.append(deadline)
         if len(deadlines) == 6:
-            raise minimax_module._SearchTimeout
+            raise _SearchTimeout
 
     monkeypatch.setattr(agent, "_check_deadline", expire_at_second_iteration)
 
@@ -248,7 +250,7 @@ def test_timeout_discards_tempting_partial_deeper_root_result(monkeypatch):
         return -50.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
     schedule = {1: 3, 2: 3}
     state = GameState(size=5)
     completed = ExpertAgent(
@@ -264,7 +266,7 @@ def test_timeout_discards_tempting_partial_deeper_root_result(monkeypatch):
 
     def expire_after_tempting_evaluation(deadline):
         if tempting_evaluations:
-            raise minimax_module._SearchTimeout
+            raise _SearchTimeout
 
     monkeypatch.setattr(agent, "_check_deadline", expire_after_tempting_evaluation)
 
@@ -284,7 +286,7 @@ def test_timeout_before_depth_one_returns_legal_coherent_fallback(monkeypatch):
     agent = ExpertAgent(max_depth=3, time_limit_seconds=1.0)
 
     def expire_immediately(deadline):
-        raise minimax_module._SearchTimeout
+        raise _SearchTimeout
 
     monkeypatch.setattr(agent, "_check_deadline", expire_immediately)
 
@@ -295,9 +297,7 @@ def test_timeout_before_depth_one_returns_legal_coherent_fallback(monkeypatch):
     assert state.board.in_bounds(row, col)
     assert state.board.cells[row][col] == 0
     assert decision.metrics.depth == 0
-    assert decision.candidates == (
-        minimax_module.CandidateScore(decision.move, decision.evaluation),
-    )
+    assert decision.candidates == (CandidateScore(decision.move, decision.evaluation),)
     assert decision.principal_variation == (decision.move,)
     assert state.snapshot() == before
 
@@ -333,7 +333,7 @@ def test_cache_bounds_are_not_treated_as_exact_scores(
         return 0.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
     agent = ExpertAgent(
         max_depth=3,
         time_limit_seconds=2.0,
@@ -349,9 +349,7 @@ def test_cache_bounds_are_not_treated_as_exact_scores(
     decision = agent.choose_move(GameState(size=5))
 
     assert decision.evaluation == expected_score
-    assert decision.candidates == (
-        minimax_module.CandidateScore((0, 0), expected_score),
-    )
+    assert decision.candidates == (CandidateScore((0, 0), expected_score),)
     assert decision.metrics.table_hits > 0
 
 
@@ -373,7 +371,7 @@ def test_finite_window_storage_classifies_against_original_window(
         return 12.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
     agent = ExpertAgent(max_depth=1, time_limit_seconds=1.0)
     state = GameState(size=5)
     table = TranspositionTable(10)
@@ -401,7 +399,7 @@ def test_cache_adjusted_window_still_stores_against_original_window(monkeypatch)
         return 12.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
     agent = ExpertAgent(max_depth=1, time_limit_seconds=1.0)
     state = GameState(size=5)
     table = TranspositionTable(10)
@@ -433,7 +431,7 @@ def test_cache_bound_cutoff_is_not_published_as_an_exact_root_score(monkeypatch)
         return 12.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
     agent = ExpertAgent(max_depth=1, time_limit_seconds=1.0)
     state = GameState(size=5)
     key = agent._transposition_key(state, 1)
@@ -469,7 +467,7 @@ def test_cache_bound_cutoff_is_not_published_as_an_exact_root_score(monkeypatch)
 
     assert root_stats.table_hits == 1
     assert root_score == 12.0
-    assert root_scores == (minimax_module.CandidateScore((0, 0), 12.0),)
+    assert root_scores == (CandidateScore((0, 0), 12.0),)
     assert root_table.get(key).bound is BoundType.EXACT
 
 

@@ -52,6 +52,7 @@ files = [
     "game",
     "ai/base_agent.py",
     "ai/models.py",
+    "ai/_search_core.py",
     "analytics/models.py",
     "ui/app_layout.py",
     "ui/decision_contract.py",

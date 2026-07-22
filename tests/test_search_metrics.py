@@ -1,4 +1,6 @@
 import ai.minimax_agent as minimax_module
+import ai._search_core as search_core_module
+from ai._search_core import _SearchTimeout
 from ai.minimax_agent import MinimaxAgent
 from game.game_state import GameState
 
@@ -33,7 +35,7 @@ def test_prune_metric_counts_only_cutoffs_that_skip_a_sibling(monkeypatch):
         return 10.0 if board.moves[0].position == (0, 0) else 5.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
 
     decision = MinimaxAgent(
         depth=2,
@@ -72,7 +74,7 @@ def test_final_sibling_cutoff_is_not_counted_but_a_skipped_sibling_is(monkeypatc
         }[board.moves[-1].position]
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
     agent = MinimaxAgent(depth=3, use_alpha_beta=True, top_k=4)
 
     final_sibling = agent.choose_move(GameState(size=5))
@@ -101,7 +103,7 @@ def test_alpha_beta_publishes_exact_root_scores_not_cutoff_bounds(monkeypatch):
         return 5.0 if coordinates[-1] == (1, 1) else -100.0
 
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
-    monkeypatch.setattr(minimax_module, "evaluate_board", fixed_leaf)
+    monkeypatch.setattr(search_core_module, "evaluate_board", fixed_leaf)
 
     state = GameState(size=5)
     plain = MinimaxAgent(depth=2, use_alpha_beta=False, top_k=2).choose_move(state)
@@ -152,7 +154,7 @@ def test_timeout_keeps_the_principal_variation_of_a_completed_root(monkeypatch):
         nonlocal checks
         checks += 1
         if checks == 6:
-            raise minimax_module._SearchTimeout
+            raise _SearchTimeout
 
     agent = MinimaxAgent(depth=2, top_k=2, time_limit_seconds=1.0)
     monkeypatch.setattr(MinimaxAgent, "_ordered_moves", fixed_tree)
@@ -184,7 +186,7 @@ def test_early_timeout_restores_private_copy_and_returns_coherent_fallback(
         nonlocal checks
         checks += 1
         if checks == 3:
-            raise minimax_module._SearchTimeout
+            raise _SearchTimeout
 
     def fixed_root(self, search_state, deadline):
         return [(0, 0)]
