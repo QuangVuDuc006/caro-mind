@@ -54,6 +54,7 @@ files = [
     "ai/models.py",
     "analytics/models.py",
     "ui/app_layout.py",
+    "ui/decision_contract.py",
     "ui/game_controller.py",
     "ui/presentation.py",
 ]
