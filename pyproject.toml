@@ -1,15 +1,27 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools==83.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "caromind-ai"
 version = "1.0.0"
+description = "A tested Pygame Caro/Gomoku desktop with explainable adversarial-search AI"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pygame>=2.5,<3"]
 
+[project.scripts]
+caromind = "main:main"
+
 [project.optional-dependencies]
-dev = ["pytest>=8,<9"]
+dev = [
+    "build>=1.2,<2",
+    "mypy>=1.10,<2",
+    "pip-audit>=2.10,<3",
+    "pytest>=9.0.3,<10",
+    "pytest-cov>=5,<7",
+    "ruff>=0.12,<1",
+]
 
 [tool.setuptools]
 packages = ["game", "ai", "analytics", "ui"]
@@ -17,4 +29,36 @@ py-modules = ["main", "config"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.coverage.run]
+branch = true
+source = ["ai", "analytics", "game", "ui"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+
+[tool.mypy]
+python_version = "3.11"
+files = [
+    "game",
+    "ai/base_agent.py",
+    "ai/models.py",
+    "analytics/models.py",
+    "ui/app_layout.py",
+    "ui/game_controller.py",
+    "ui/presentation.py",
+]
+follow_imports = "skip"
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true

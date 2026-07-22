@@ -26,10 +26,12 @@ def test_win_locks_game_until_undo_or_restart():
         state.make_move(4, col)
     state.make_move(3, 4)
     assert state.result == GameResult.X_WINS
+    assert state.snapshot().winning_cells == tuple((3, col) for col in range(5))
     with pytest.raises(GameFinishedError):
         state.make_move(5, 5)
     state.undo_move()
     assert state.result == GameResult.IN_PROGRESS
+    assert state.snapshot().winning_cells == ()
 
 
 def test_restart_and_snapshot_are_independent():

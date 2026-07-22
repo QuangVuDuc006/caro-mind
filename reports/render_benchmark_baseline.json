@@ -1,0 +1,61 @@
+{
+  "configuration": {
+    "frames": 600,
+    "warmup_frames": 100
+  },
+  "environment": {
+    "board_pixels": 696,
+    "board_size": 15,
+    "headless": true,
+    "platform": "Windows-10-10.0.26200-SP0",
+    "pygame": "2.6.1",
+    "python": "3.11.9",
+    "sdl": "2.28.4",
+    "timing_scope": "SDL dummy software rendering; timings do not represent native GPU or compositor performance.",
+    "video_driver": "dummy",
+    "window_size": [
+      1180,
+      760
+    ]
+  },
+  "provenance": "Measured in the responsive-redesign pre-optimization worktree before the reusable scratch-surface change. The current runner measures optimized code and cannot regenerate this historical baseline.",
+  "report_type": "pygame_render_benchmark_baseline",
+  "scenarios": {
+    "heatmap": {
+      "p50_ms": 4.6013,
+      "p95_ms": 5.273,
+      "surface_allocations": {
+        "per_frame": 1.0,
+        "sizes": {
+          "1180x760": 600
+        },
+        "total": 600,
+        "window_sized": 600
+      }
+    },
+    "hover": {
+      "p50_ms": 6.2174,
+      "p95_ms": 7.4309,
+      "surface_allocations": {
+        "per_frame": 3.0,
+        "sizes": {
+          "1180x760": 1200,
+          "39x39": 600
+        },
+        "total": 1800,
+        "window_sized": 1200
+      }
+    },
+    "idle": {
+      "p50_ms": 1.15,
+      "p95_ms": 1.6999,
+      "surface_allocations": {
+        "per_frame": 0.0,
+        "sizes": {},
+        "total": 0,
+        "window_sized": 0
+      }
+    }
+  },
+  "schema_version": 1
+}

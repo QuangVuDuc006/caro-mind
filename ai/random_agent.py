@@ -1,5 +1,6 @@
 """Seeded nearby-random agent used by the Easy difficulty."""
 
+import hashlib
 import random
 from time import perf_counter
 
@@ -13,11 +14,12 @@ from .move_generator import generate_candidates
 
 
 class RandomAgent(BaseAgent):
-    """Choose uniformly from legal radius-one candidates using private RNG state."""
+    """Choose uniformly with position-derived seeded or private unseeded randomness."""
 
     radius = EASY_CANDIDATE_RADIUS
 
     def __init__(self, seed: int | None = None) -> None:
+        self._seed = seed
         self._random = random.Random(seed)
 
     def choose_move(self, state: GameState) -> AIDecision:
@@ -34,7 +36,19 @@ class RandomAgent(BaseAgent):
 
         moves = generate_candidates(state.board, radius=self.radius)
         ranked = rank_moves(state.board, moves, state.current_player)
-        move = self._random.choice(moves) if moves else None
+        move = None
+        if moves:
+            chooser = self._random
+            if self._seed is not None:
+                position = (
+                    self._seed,
+                    state.board.key(),
+                    state.current_player,
+                    tuple(moves),
+                )
+                digest = hashlib.sha256(repr(position).encode("ascii")).digest()
+                chooser = random.Random(int.from_bytes(digest, "big"))
+            move = chooser.choice(moves)
         score_by_move = {candidate.move: candidate.score for candidate in ranked}
         evaluation = score_by_move[move] if move is not None else 0.0
         return AIDecision(

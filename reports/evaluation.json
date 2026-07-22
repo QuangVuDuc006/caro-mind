@@ -3,7 +3,7 @@
   "agent_b": "medium",
   "averages": {
     "depth": 0.0,
-    "move_seconds": 0.0014847536036573762,
+    "move_seconds": 0.001610284905476668,
     "nodes_per_move": 0.0
   },
   "board_size": 9,
@@ -15,11 +15,11 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.01849209999636514,
+        "ai_think_seconds": 0.02206990000922815,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.038961+00:00",
-        "duration_seconds": 0.018829000000550877,
-        "game_id": "def1a67d-9721-482d-8ef7-7c748270af3d",
+        "completed_at": "2026-07-21T19:27:38.695120+00:00",
+        "duration_seconds": 0.022443599998950958,
+        "game_id": "9cd0b951-731c-4fc3-ba70-c01fcda0a33b",
         "moves": [
           [
             4,
@@ -31,43 +31,43 @@
           ],
           [
             4,
-            3
+            5
           ],
           [
             4,
-            5
-          ],
-          [
-            3,
-            5
-          ],
-          [
-            5,
             3
           ],
           [
             5,
             2
+          ],
+          [
+            4,
+            6
           ],
           [
             2,
             3
           ],
           [
-            3,
-            6
+            2,
+            5
           ],
           [
             5,
             6
           ],
           [
-            6,
-            5
+            1,
+            6
           ],
           [
-            1,
-            2
+            2,
+            4
+          ],
+          [
+            0,
+            7
           ]
         ],
         "player_o": {
@@ -83,20 +83,22 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20260720
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
-      "decision_count": 11,
+      "decision_count": 9,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.014466099986748304,
+        "ai_think_seconds": 0.012924499991640914,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.053979+00:00",
-        "duration_seconds": 0.014742999999725726,
-        "game_id": "b0f9e872-4cc1-4c35-bc74-5083613799d3",
+        "completed_at": "2026-07-21T19:27:38.707645+00:00",
+        "duration_seconds": 0.013163600000552833,
+        "game_id": "d36d2dd9-f787-4475-a7e1-12b30584b9af",
         "moves": [
           [
             4,
@@ -111,36 +113,28 @@
             4
           ],
           [
+            4,
+            2
+          ],
+          [
             5,
             4
           ],
           [
-            3,
-            2
-          ],
-          [
-            3,
-            5
-          ],
-          [
-            3,
-            3
-          ],
-          [
             6,
-            3
+            4
+          ],
+          [
+            2,
+            4
           ],
           [
             3,
             1
           ],
           [
-            6,
-            5
-          ],
-          [
-            3,
-            0
+            1,
+            4
           ]
         ],
         "player_o": {
@@ -156,7 +150,9 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20261729
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
@@ -165,11 +161,11 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.013323699989996385,
+        "ai_think_seconds": 0.017244499995285878,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.066723+00:00",
-        "duration_seconds": 0.013539099993067794,
-        "game_id": "c606c344-0ade-40d9-819b-385a85ce6ac7",
+        "completed_at": "2026-07-21T19:27:38.725242+00:00",
+        "duration_seconds": 0.017515200001071207,
+        "game_id": "cf4ade49-2139-4dad-b80c-320fc69a7d59",
         "moves": [
           [
             4,
@@ -180,15 +176,15 @@
             4
           ],
           [
-            2,
-            3
+            5,
+            5
           ],
           [
             3,
             3
           ],
           [
-            5,
+            2,
             5
           ],
           [
@@ -197,15 +193,15 @@
           ],
           [
             4,
-            5
+            2
           ],
           [
             3,
             6
           ],
           [
-            2,
-            7
+            5,
+            2
           ],
           [
             3,
@@ -225,7 +221,9 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20262738
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
@@ -234,22 +232,30 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.011214000012842007,
+        "ai_think_seconds": 0.012791299999662442,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.078237+00:00",
-        "duration_seconds": 0.01142769999569282,
-        "game_id": "48a4f3e4-1f22-4265-be9a-d975bf77e490",
+        "completed_at": "2026-07-21T19:27:38.738749+00:00",
+        "duration_seconds": 0.013067100000625942,
+        "game_id": "d6938ecb-482f-41e1-b73c-dda1d8c8182b",
         "moves": [
           [
             4,
             4
           ],
           [
-            3,
-            3
+            4,
+            5
           ],
           [
             3,
+            4
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            2,
             4
           ],
           [
@@ -257,23 +263,15 @@
             5
           ],
           [
-            2,
+            5,
             4
-          ],
-          [
-            2,
-            2
           ],
           [
             1,
-            4
+            3
           ],
           [
-            4,
-            6
-          ],
-          [
-            0,
+            1,
             4
           ]
         ],
@@ -290,20 +288,22 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20263747
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
-      "decision_count": 10,
+      "decision_count": 16,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.012763500002620276,
+        "ai_think_seconds": 0.0309661000064807,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.091734+00:00",
-        "duration_seconds": 0.01304340000206139,
-        "game_id": "aa0dce7c-7a64-4775-8976-76e4e8f94e1a",
+        "completed_at": "2026-07-21T19:27:38.770493+00:00",
+        "duration_seconds": 0.03140700000221841,
+        "game_id": "305ccbc4-4eec-4dfa-a31f-69e435b72129",
         "moves": [
           [
             4,
@@ -314,14 +314,6 @@
             4
           ],
           [
-            2,
-            4
-          ],
-          [
-            3,
-            3
-          ],
-          [
             5,
             3
           ],
@@ -330,20 +322,52 @@
             5
           ],
           [
-            2,
+            6,
             3
           ],
           [
-            3,
+            4,
+            3
+          ],
+          [
+            6,
+            4
+          ],
+          [
+            6,
             2
+          ],
+          [
+            7,
+            5
           ],
           [
             4,
             2
           ],
           [
-            3,
+            5,
             1
+          ],
+          [
+            5,
+            2
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            8,
+            5
+          ],
+          [
+            2,
+            5
           ]
         ],
         "player_o": {
@@ -359,7 +383,9 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20264756
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
@@ -368,11 +394,11 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.012011900013021659,
+        "ai_think_seconds": 0.013136099987605121,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.104175+00:00",
-        "duration_seconds": 0.012241700002050493,
-        "game_id": "de0e984d-6f81-458c-b60b-5af7ddd5529d",
+        "completed_at": "2026-07-21T19:27:38.783496+00:00",
+        "duration_seconds": 0.01336530000116909,
+        "game_id": "2c2c9608-9e0c-46da-9a8a-7a94c82a50d9",
         "moves": [
           [
             4,
@@ -380,23 +406,7 @@
           ],
           [
             5,
-            5
-          ],
-          [
-            4,
-            5
-          ],
-          [
-            3,
-            5
-          ],
-          [
-            4,
-            6
-          ],
-          [
-            2,
-            4
+            3
           ],
           [
             4,
@@ -404,11 +414,27 @@
           ],
           [
             6,
-            6
+            2
           ],
           [
             4,
             2
+          ],
+          [
+            3,
+            5
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            4,
+            1
+          ],
+          [
+            4,
+            6
           ]
         ],
         "player_o": {
@@ -424,7 +450,9 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20265765
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
@@ -433,11 +461,11 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.015366299980087206,
+        "ai_think_seconds": 0.01622269999643322,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.120246+00:00",
-        "duration_seconds": 0.01559599999745842,
-        "game_id": "3c27dff2-cc7e-4ace-b807-e7cb4c465e80",
+        "completed_at": "2026-07-21T19:27:38.801007+00:00",
+        "duration_seconds": 0.016517399999429472,
+        "game_id": "c4468ffa-910c-4bf8-bda5-18f40867b129",
         "moves": [
           [
             4,
@@ -449,35 +477,35 @@
           ],
           [
             4,
-            5
+            3
           ],
           [
             4,
+            5
+          ],
+          [
+            2,
+            4
+          ],
+          [
+            2,
             3
+          ],
+          [
+            5,
+            5
           ],
           [
             5,
             6
           ],
           [
-            2,
-            5
-          ],
-          [
-            3,
-            3
-          ],
-          [
-            5,
+            4,
             2
           ],
           [
             1,
-            4
-          ],
-          [
-            1,
-            6
+            2
           ]
         ],
         "player_o": {
@@ -493,7 +521,9 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20266774
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
@@ -502,14 +532,18 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.011164100003952626,
+        "ai_think_seconds": 0.01319339999827207,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.131247+00:00",
-        "duration_seconds": 0.01136910000059288,
-        "game_id": "03fd78d1-d302-4a1d-b266-42ea2b415bc8",
+        "completed_at": "2026-07-21T19:27:38.813695+00:00",
+        "duration_seconds": 0.013460099999065278,
+        "game_id": "16993dcb-bf5c-4435-8096-54fb3a1aee87",
         "moves": [
           [
             4,
+            4
+          ],
+          [
+            5,
             4
           ],
           [
@@ -521,28 +555,24 @@
             4
           ],
           [
-            3,
+            4,
             5
-          ],
-          [
-            5,
-            4
           ],
           [
             2,
             4
           ],
           [
-            6,
-            4
+            4,
+            2
           ],
           [
-            7,
-            5
+            3,
+            3
           ],
           [
-            7,
-            4
+            4,
+            1
           ]
         ],
         "player_o": {
@@ -558,20 +588,22 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20267783
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
-      "decision_count": 10,
+      "decision_count": 12,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.013953599998785648,
+        "ai_think_seconds": 0.021657700002833735,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.145171+00:00",
-        "duration_seconds": 0.014177299999573734,
-        "game_id": "64ed41ea-31d1-4fa1-82c2-3fe0d5a45955",
+        "completed_at": "2026-07-21T19:27:38.836697+00:00",
+        "duration_seconds": 0.022033399996871594,
+        "game_id": "4a6f11d9-ef27-4eab-8066-3c1e3799616d",
         "moves": [
           [
             4,
@@ -582,8 +614,16 @@
             4
           ],
           [
-            2,
-            4
+            4,
+            3
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            5,
+            5
           ],
           [
             3,
@@ -591,26 +631,26 @@
           ],
           [
             3,
-            2
-          ],
-          [
-            3,
-            5
-          ],
-          [
-            2,
-            1
-          ],
-          [
-            3,
             6
           ],
           [
-            1,
-            5
+            5,
+            6
           ],
           [
-            3,
+            6,
+            4
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            6,
             7
           ]
         ],
@@ -627,7 +667,9 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20268792
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
@@ -636,15 +678,19 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.011719399997673463,
+        "ai_think_seconds": 0.012360100005025743,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.157169+00:00",
-        "duration_seconds": 0.01192330000048969,
-        "game_id": "77a77cf3-535c-47d9-9861-fa3b0cde9580",
+        "completed_at": "2026-07-21T19:27:38.848703+00:00",
+        "duration_seconds": 0.012592600000061793,
+        "game_id": "55861070-685c-414f-9e43-5cd1bae918e8",
         "moves": [
           [
             4,
             4
+          ],
+          [
+            5,
+            3
           ],
           [
             4,
@@ -655,7 +701,7 @@
             4
           ],
           [
-            3,
+            4,
             5
           ],
           [
@@ -663,20 +709,16 @@
             4
           ],
           [
-            2,
-            3
-          ],
-          [
-            2,
-            4
-          ],
-          [
-            5,
+            4,
             2
           ],
           [
-            1,
-            4
+            3,
+            2
+          ],
+          [
+            4,
+            1
           ]
         ],
         "player_o": {
@@ -692,20 +734,22 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20269801
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
-      "decision_count": 14,
+      "decision_count": 12,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.01972679999016691,
+        "ai_think_seconds": 0.02160109999749693,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.177248+00:00",
-        "duration_seconds": 0.02001849999942351,
-        "game_id": "4b4d9b6a-f9b6-4f84-a96c-b40125ba68a0",
+        "completed_at": "2026-07-21T19:27:38.870698+00:00",
+        "duration_seconds": 0.022039800001948606,
+        "game_id": "f770e3db-f474-4f39-b843-3e241c63bbd0",
         "moves": [
           [
             4,
@@ -716,11 +760,31 @@
             4
           ],
           [
-            2,
-            4
+            5,
+            5
           ],
           [
             3,
+            3
+          ],
+          [
+            5,
+            4
+          ],
+          [
+            5,
+            3
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            4,
             3
           ],
           [
@@ -729,39 +793,11 @@
           ],
           [
             4,
-            6
+            1
           ],
           [
             3,
-            7
-          ],
-          [
-            2,
-            6
-          ],
-          [
-            4,
-            8
-          ],
-          [
-            3,
-            6
-          ],
-          [
-            2,
-            7
-          ],
-          [
-            1,
-            6
-          ],
-          [
-            1,
-            7
-          ],
-          [
-            0,
-            6
+            1
           ]
         ],
         "player_o": {
@@ -777,7 +813,9 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20270810
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
@@ -786,55 +824,55 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.01631670000642771,
+        "ai_think_seconds": 0.020656499993492616,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.194400+00:00",
-        "duration_seconds": 0.01660670000273967,
-        "game_id": "24cd359b-38f4-4f75-8786-080d5094229f",
+        "completed_at": "2026-07-21T19:27:38.892862+00:00",
+        "duration_seconds": 0.02116790000218316,
+        "game_id": "59351f14-ee20-4daa-8564-0401dae9dbe2",
         "moves": [
           [
             4,
             4
           ],
           [
-            5,
+            3,
             3
-          ],
-          [
-            4,
-            3
-          ],
-          [
-            5,
-            4
-          ],
-          [
-            5,
-            5
-          ],
-          [
-            6,
-            4
-          ],
-          [
-            4,
-            2
           ],
           [
             3,
-            5
+            4
+          ],
+          [
+            5,
+            3
           ],
           [
             4,
+            3
+          ],
+          [
+            6,
+            3
+          ],
+          [
+            5,
+            4
+          ],
+          [
+            2,
             5
           ],
           [
-            7,
+            2,
+            4
+          ],
+          [
+            6,
             5
           ],
           [
-            4,
-            1
+            1,
+            4
           ]
         ],
         "player_o": {
@@ -850,20 +888,22 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20271819
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
-      "decision_count": 16,
+      "decision_count": 14,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.025786400023207534,
+        "ai_think_seconds": 0.022495699995488394,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.220039+00:00",
-        "duration_seconds": 0.026133600003959145,
-        "game_id": "52b37f5f-555b-4466-abf6-4e7949786a85",
+        "completed_at": "2026-07-21T19:27:38.915627+00:00",
+        "duration_seconds": 0.022909399998752633,
+        "game_id": "313949a9-51e9-47e3-bf9c-a25527518084",
         "moves": [
           [
             4,
@@ -874,60 +914,52 @@
             4
           ],
           [
-            3,
+            4,
+            5
+          ],
+          [
+            4,
             3
           ],
           [
-            5,
+            2,
             5
-          ],
-          [
-            4,
-            6
-          ],
-          [
-            4,
-            5
-          ],
-          [
-            5,
-            6
           ],
           [
             3,
-            6
+            5
           ],
           [
-            4,
-            2
+            2,
+            3
           ],
           [
             2,
             4
           ],
           [
-            5,
-            7
+            1,
+            3
           ],
           [
             3,
-            5
+            3
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            2,
+            6
           ],
           [
             3,
             1
-          ],
-          [
-            2,
-            5
-          ],
-          [
-            4,
-            0
-          ],
-          [
-            1,
-            5
           ]
         ],
         "player_o": {
@@ -943,7 +975,9 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20272828
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
@@ -952,22 +986,38 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.01506909999443451,
+        "ai_think_seconds": 0.014991399999416899,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.236041+00:00",
-        "duration_seconds": 0.015301200000976678,
-        "game_id": "f0e53f4d-8deb-47ab-9f1f-55b89b3dd47d",
+        "completed_at": "2026-07-21T19:27:38.931202+00:00",
+        "duration_seconds": 0.015258799998264294,
+        "game_id": "a398e94c-1e52-4afb-bd22-2706aa4de410",
         "moves": [
           [
             4,
             4
           ],
           [
-            5,
+            3,
+            4
+          ],
+          [
+            4,
+            3
+          ],
+          [
+            3,
+            2
+          ],
+          [
+            3,
             3
           ],
           [
             4,
+            1
+          ],
+          [
+            2,
             3
           ],
           [
@@ -976,31 +1026,15 @@
           ],
           [
             5,
-            4
+            3
           ],
           [
-            6,
-            5
+            4,
+            2
           ],
           [
-            6,
-            4
-          ],
-          [
-            3,
-            5
-          ],
-          [
-            3,
-            4
-          ],
-          [
-            2,
-            6
-          ],
-          [
-            2,
-            4
+            1,
+            3
           ]
         ],
         "player_o": {
@@ -1016,20 +1050,22 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20273837
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
-      "decision_count": 14,
+      "decision_count": 12,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.02490080000279704,
+        "ai_think_seconds": 0.021952400002192007,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.261123+00:00",
-        "duration_seconds": 0.025255400003516115,
-        "game_id": "d6ea9a92-35b4-4e49-9395-43d588a486b9",
+        "completed_at": "2026-07-21T19:27:38.953211+00:00",
+        "duration_seconds": 0.02237990000139689,
+        "game_id": "53410589-8c84-4f6f-9180-7abf484b474c",
         "moves": [
           [
             4,
@@ -1040,8 +1076,12 @@
             4
           ],
           [
-            3,
-            5
+            5,
+            4
+          ],
+          [
+            6,
+            4
           ],
           [
             5,
@@ -1049,43 +1089,31 @@
           ],
           [
             5,
-            2
-          ],
-          [
-            2,
-            6
-          ],
-          [
-            6,
-            2
-          ],
-          [
-            4,
-            2
-          ],
-          [
-            3,
-            7
-          ],
-          [
-            6,
-            4
-          ],
-          [
-            3,
-            1
-          ],
-          [
-            7,
             5
           ],
           [
             4,
-            7
+            5
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            4,
+            2
+          ],
+          [
+            7,
+            3
           ],
           [
             8,
-            6
+            2
+          ],
+          [
+            3,
+            7
           ]
         ],
         "player_o": {
@@ -1101,20 +1129,22 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20274846
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
-      "decision_count": 11,
+      "decision_count": 9,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.013895999996748287,
+        "ai_think_seconds": 0.012894100003904896,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.275643+00:00",
-        "duration_seconds": 0.014137700003630016,
-        "game_id": "d356d358-3ca4-4514-890f-8bbd1dc583df",
+        "completed_at": "2026-07-21T19:27:38.967219+00:00",
+        "duration_seconds": 0.013110500000038883,
+        "game_id": "e40dba3c-284f-449e-a428-2a7b0be61721",
         "moves": [
           [
             4,
@@ -1129,35 +1159,27 @@
             4
           ],
           [
-            4,
-            3
-          ],
-          [
             5,
-            3
-          ],
-          [
-            2,
-            2
+            5
           ],
           [
             5,
             4
+          ],
+          [
+            5,
+            6
           ],
           [
             6,
             4
           ],
           [
+            4,
+            2
+          ],
+          [
             2,
-            4
-          ],
-          [
-            7,
-            4
-          ],
-          [
-            1,
             4
           ]
         ],
@@ -1174,20 +1196,22 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20275855
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
-      "decision_count": 12,
+      "decision_count": 10,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.017249000004085246,
+        "ai_think_seconds": 0.01438179999240674,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.292540+00:00",
-        "duration_seconds": 0.017501199996331707,
-        "game_id": "3da6775f-8036-4e6d-92f5-3a1be3c7f392",
+        "completed_at": "2026-07-21T19:27:38.981220+00:00",
+        "duration_seconds": 0.014656600000307662,
+        "game_id": "1c6dc42c-1f26-4403-9f67-9faa6e1638bc",
         "moves": [
           [
             4,
@@ -1198,44 +1222,36 @@
             4
           ],
           [
+            4,
+            3
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            2,
+            5
+          ],
+          [
             2,
             3
           ],
           [
-            3,
-            3
-          ],
-          [
-            4,
-            2
-          ],
-          [
-            4,
-            3
-          ],
-          [
-            5,
+            1,
             5
           ],
           [
-            3,
-            2
-          ],
-          [
             5,
-            4
-          ],
-          [
-            3,
-            5
-          ],
-          [
-            3,
-            1
-          ],
-          [
-            3,
             6
+          ],
+          [
+            3,
+            3
+          ],
+          [
+            1,
+            2
           ]
         ],
         "player_o": {
@@ -1251,7 +1267,9 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20276864
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
@@ -1260,14 +1278,18 @@
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.0181771000061417,
+        "ai_think_seconds": 0.011978699996689102,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.311930+00:00",
-        "duration_seconds": 0.01842469999974128,
-        "game_id": "03190dcd-c6d7-4ade-bb3a-861324920d1e",
+        "completed_at": "2026-07-21T19:27:38.994232+00:00",
+        "duration_seconds": 0.012160400001448579,
+        "game_id": "9f21282e-8bef-4d1e-8087-d2447f34acf6",
         "moves": [
           [
             4,
+            4
+          ],
+          [
+            3,
             4
           ],
           [
@@ -1275,32 +1297,28 @@
             3
           ],
           [
-            3,
-            4
-          ],
-          [
-            5,
-            2
-          ],
-          [
-            5,
-            4
-          ],
-          [
-            3,
-            2
-          ],
-          [
             2,
-            4
-          ],
-          [
-            6,
             5
           ],
           [
-            1,
-            4
+            4,
+            5
+          ],
+          [
+            5,
+            5
+          ],
+          [
+            4,
+            6
+          ],
+          [
+            4,
+            7
+          ],
+          [
+            4,
+            2
           ]
         ],
         "player_o": {
@@ -1316,20 +1334,22 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20277873
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": 1,
-      "decision_count": 14,
+      "decision_count": 10,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.03078400001686532,
+        "ai_think_seconds": 0.014099199994234368,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.342539+00:00",
-        "duration_seconds": 0.03125449999788543,
-        "game_id": "a17f6600-4613-418a-bb18-e994896507ab",
+        "completed_at": "2026-07-21T19:27:39.007759+00:00",
+        "duration_seconds": 0.014300800001365133,
+        "game_id": "ce2a48d4-8d6d-48fa-b12b-ba83db1a8f90",
         "moves": [
           [
             4,
@@ -1341,19 +1361,7 @@
           ],
           [
             2,
-            3
-          ],
-          [
-            3,
-            3
-          ],
-          [
-            3,
-            2
-          ],
-          [
-            1,
-            4
+            5
           ],
           [
             3,
@@ -1361,31 +1369,27 @@
           ],
           [
             5,
-            3
-          ],
-          [
-            6,
             4
           ],
           [
-            4,
+            3,
             3
           ],
           [
-            7,
-            5
+            2,
+            6
           ],
           [
-            6,
-            3
+            3,
+            6
           ],
           [
-            6,
+            1,
+            6
+          ],
+          [
+            3,
             2
-          ],
-          [
-            7,
-            3
           ]
         ],
         "player_o": {
@@ -1401,20 +1405,22 @@
         "result": "o_wins",
         "schema_version": 1,
         "seed": 20278882
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     },
     {
       "agent_a_player": -1,
-      "decision_count": 11,
+      "decision_count": 9,
       "depth_total": 0,
       "match": {
         "ai_max_depth": 0,
         "ai_nodes": 0,
-        "ai_think_seconds": 0.013234699988970533,
+        "ai_think_seconds": 0.013763199993263697,
         "board_size": 9,
-        "completed_at": "2026-07-21T02:46:59.356548+00:00",
-        "duration_seconds": 0.01345450000371784,
-        "game_id": "01719aec-e211-4d96-bf65-41dc8f2b3f46",
+        "completed_at": "2026-07-21T19:27:39.022522+00:00",
+        "duration_seconds": 0.014105999998719199,
+        "game_id": "b9b6ac7c-dad5-4b28-9227-5d4fdc3757e2",
         "moves": [
           [
             4,
@@ -1429,24 +1435,8 @@
             3
           ],
           [
-            3,
-            3
-          ],
-          [
-            3,
-            5
-          ],
-          [
             5,
-            4
-          ],
-          [
-            4,
-            5
-          ],
-          [
-            5,
-            3
+            2
           ],
           [
             4,
@@ -1459,6 +1449,14 @@
           [
             4,
             1
+          ],
+          [
+            6,
+            1
+          ],
+          [
+            4,
+            0
           ]
         ],
         "player_o": {
@@ -1474,7 +1472,9 @@
         "result": "x_wins",
         "schema_version": 1,
         "seed": 20279891
-      }
+      },
+      "move_cap": null,
+      "termination": "terminal"
     }
   ],
   "games_played": 20,
@@ -1484,8 +1484,9 @@
   "result_counts": {
     "draws": 0,
     "losses": 20,
+    "move_caps": 0,
     "wins": 0
   },
-  "schema_version": 1,
+  "schema_version": 2,
   "seed": 20260720
 }

@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Iterable, Sequence
 
+from ai.expert_agent import ExpertAgent
+from ai.heuristic_agent import HeuristicAgent
 from ai.minimax_agent import MinimaxAgent
+from analytics.tactical_fixtures import TacticalFixture, tactical_fixtures
 from config import HARD_CANDIDATE_RADIUS, HARD_SEARCH_DEPTH, HARD_SEARCH_TOP_K
 from game.game_state import GameMode, GameResult, GameState
 
@@ -18,6 +23,77 @@ Move = tuple[int, int]
 
 class SearchMismatchError(RuntimeError):
     """Raised when pruning changes the selected move or its evaluation."""
+
+
+@dataclass(frozen=True, slots=True)
+class TacticalGateResult:
+    """One deterministic agent decision against a tactical fixture contract."""
+
+    agent: str
+    agent_class: str
+    fixture: str
+    scenario_tag: str
+    move: Move | None
+    accepted_moves: frozenset[Move]
+    deadline_seconds: float | None
+    configured_depth: int | None
+
+    @property
+    def passed(self) -> bool:
+        return self.move in self.accepted_moves
+
+
+def run_tactical_release_gates(
+    fixtures: Iterable[TacticalFixture] | None = None,
+) -> tuple[TacticalGateResult, ...]:
+    """Run deterministic tactical gates without wall-clock assertions.
+
+    Hard and the actual production ``ExpertAgent`` run without deadlines so
+    release outcomes depend on completed search depth rather than host speed.
+    """
+    selected = tactical_fixtures() if fixtures is None else tuple(fixtures)
+    if not selected or any(not isinstance(item, TacticalFixture) for item in selected):
+        raise ValueError("fixtures must contain TacticalFixture records")
+
+    results: list[TacticalGateResult] = []
+    for fixture in selected:
+        agents: list[tuple[str, object, float | None]] = [
+            (
+                "hard",
+                MinimaxAgent(
+                    depth=HARD_SEARCH_DEPTH,
+                    radius=HARD_CANDIDATE_RADIUS,
+                    top_k=HARD_SEARCH_TOP_K,
+                    time_limit_seconds=None,
+                ),
+                None,
+            ),
+            (
+                "expert",
+                ExpertAgent(time_limit_seconds=None),
+                None,
+            ),
+        ]
+        if fixture.medium_gate:
+            agents.insert(0, ("medium", HeuristicAgent(), None))
+
+        for label, agent, deadline in agents:
+            decision = agent.choose_move(fixture.create_state())
+            results.append(
+                TacticalGateResult(
+                    agent=label,
+                    agent_class=type(agent).__name__,
+                    fixture=fixture.name,
+                    scenario_tag=fixture.scenario_tag,
+                    move=decision.move,
+                    accepted_moves=fixture.accepted_moves,
+                    deadline_seconds=deadline,
+                    configured_depth=getattr(
+                        agent, "max_depth", getattr(agent, "depth", None)
+                    ),
+                )
+            )
+    return tuple(results)
 
 
 @dataclass(frozen=True, slots=True)
@@ -460,11 +536,28 @@ def _positive_integer(name: str, value: object) -> int:
 
 
 def _write_json(path: Path, payload: dict[str, object]) -> None:
+    serialized = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+    temporary_path: Path | None = None
+    try:
+        with NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            temporary_file.write(serialized)
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+        os.replace(temporary_path, path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -500,11 +593,13 @@ __all__ = [
     "BenchmarkPosition",
     "BenchmarkResult",
     "SearchMismatchError",
+    "TacticalGateResult",
     "benchmark_position",
     "benchmark_report",
     "benchmark_search_optimizations",
     "format_results",
     "main",
     "run_benchmarks",
+    "run_tactical_release_gates",
     "standard_positions",
 ]

@@ -1,4 +1,5 @@
 from math import inf
+from threading import Event
 
 import pytest
 
@@ -70,6 +71,20 @@ def test_iterative_deepening_reports_last_completed_depth():
     assert decision.metrics.depth == 3
     assert decision.move is not None
     assert decision.principal_variation[0] == decision.move
+
+
+def test_expert_accepts_explicit_no_deadline_for_deterministic_evaluation():
+    agent = ExpertAgent(
+        max_depth=2,
+        time_limit_seconds=None,
+        top_k_by_depth={1: 3, 2: 3},
+    )
+
+    decision = agent.choose_move(busy_state())
+
+    assert agent.time_limit_seconds is None
+    assert decision.metrics.depth == 2
+    assert decision.move is not None
 
 
 def test_expert_honors_root_top_k_for_remaining_depth():
@@ -160,6 +175,21 @@ def test_table_is_cleared_when_search_root_changes():
     assert agent.table.get(old_root_key) is None
 
 
+def test_request_cancellation_clears_expert_table_and_root_state():
+    state = busy_state()
+    agent = ExpertAgent(max_depth=1, time_limit_seconds=1.0)
+    agent.choose_move(state)
+    cancellation = Event()
+    cancellation.set()
+    assert len(agent.table) > 0
+    assert agent._table_root is not None
+
+    agent.choose_move_cancellable(state, cancellation)
+
+    assert len(agent.table) == 0
+    assert agent._table_root is None
+
+
 def test_transposition_key_uses_immutable_board_player_and_remaining_depth():
     state = busy_state()
     agent = ExpertAgent(max_depth=2, time_limit_seconds=1.0)
@@ -211,9 +241,7 @@ def test_timeout_discards_tempting_partial_deeper_root_result(monkeypatch):
         if not coordinates:
             return 0.0
         if len(coordinates) == 1:
-            return {(0, 0): 1.0, (0, 1): 10.0, (0, 2): 0.0}[
-                coordinates[0]
-            ]
+            return {(0, 0): 1.0, (0, 1): 10.0, (0, 2): 0.0}[coordinates[0]]
         if coordinates[0] == (0, 1):
             tempting_evaluations += 1
             return 999.0
@@ -362,9 +390,7 @@ def test_finite_window_storage_classifies_against_original_window(
     )
 
     assert score == 12.0
-    assert table.get(key) == TranspositionEntry(
-        1, 12.0, expected_bound, (0, 0)
-    )
+    assert table.get(key) == TranspositionEntry(1, 12.0, expected_bound, (0, 0))
 
 
 def test_cache_adjusted_window_still_stores_against_original_window(monkeypatch):
@@ -392,9 +418,7 @@ def test_cache_adjusted_window_still_stores_against_original_window(monkeypatch)
         ply=1,
     )
 
-    assert table.get(key) == TranspositionEntry(
-        1, 12.0, BoundType.EXACT, (0, 0)
-    )
+    assert table.get(key) == TranspositionEntry(1, 12.0, BoundType.EXACT, (0, 0))
 
 
 def test_cache_bound_cutoff_is_not_published_as_an_exact_root_score(monkeypatch):
@@ -414,9 +438,7 @@ def test_cache_bound_cutoff_is_not_published_as_an_exact_root_score(monkeypatch)
     state = GameState(size=5)
     key = agent._transposition_key(state, 1)
     cutoff_table = TranspositionTable(10)
-    cutoff_table.store(
-        key, TranspositionEntry(1, 40.0, BoundType.LOWER, (0, 0))
-    )
+    cutoff_table.store(key, TranspositionEntry(1, 40.0, BoundType.LOWER, (0, 0)))
 
     score, _, root_scores, stats = _run_shared_search(
         agent,

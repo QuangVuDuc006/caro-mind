@@ -4,36 +4,48 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 from math import isfinite
-from typing import ClassVar
+from typing import ClassVar, cast
 from uuid import UUID, uuid4
 
-from game.game_state import GameResult
+from game.errors import GameError
+from game.game_state import GameResult, GameState
 from game.move import Move
 
 
 Coordinate = tuple[int, int]
 
 
+class PlayerKind(str, Enum):
+    """Supported player categories in the stable match schema."""
+
+    HUMAN = "human"
+    AI = "ai"
+
+
 @dataclass(frozen=True, slots=True)
 class PlayerDescriptor:
     """A stable description of one side of a recorded match."""
 
-    kind: str
+    kind: PlayerKind | str
     name: str
     agent_name: str | None = None
 
     def __post_init__(self) -> None:
-        if type(self.kind) is not str or not self.kind.strip():
-            raise ValueError("kind must be a non-empty string")
+        try:
+            kind = PlayerKind(self.kind)
+        except (TypeError, ValueError) as error:
+            choices = ", ".join(kind.value for kind in PlayerKind)
+            raise ValueError(f"kind must be one of: {choices}") from error
         if type(self.name) is not str or not self.name.strip():
             raise ValueError("name must be a non-empty string")
         if self.agent_name is not None and type(self.agent_name) is not str:
             raise ValueError("agent_name must be a string or None")
+        object.__setattr__(self, "kind", kind)
 
     def to_dict(self) -> dict[str, str | None]:
         """Return the JSON-compatible representation used by match records."""
         return {
-            "kind": self.kind,
+            "kind": cast(PlayerKind, self.kind).value,
             "name": self.name,
             "agent_name": self.agent_name,
         }
@@ -64,9 +76,9 @@ class MatchRecord:
         if (
             isinstance(self.board_size, bool)
             or not isinstance(self.board_size, int)
-            or self.board_size < 1
+            or self.board_size < 5
         ):
-            raise ValueError("board_size must be a positive integer")
+            raise ValueError("board_size must be an integer of at least 5")
         if not isinstance(self.player_x, PlayerDescriptor):
             raise ValueError("player_x must be a PlayerDescriptor")
         if not isinstance(self.player_o, PlayerDescriptor):
@@ -74,17 +86,24 @@ class MatchRecord:
         if self.seed is not None and type(self.seed) is not int:
             raise ValueError("seed must be an integer or None")
 
-        result = self.result
-        if isinstance(result, Enum):
-            if not isinstance(result.value, str):
-                raise ValueError("result enum values must be strings")
-            result = result.value
-        if not isinstance(result, str):
-            raise ValueError("result must be a string or string-valued enum")
+        result = self.result.value if isinstance(self.result, Enum) else self.result
+        try:
+            normalized_result = GameResult(result)
+        except (TypeError, ValueError) as error:
+            raise ValueError("result must be a known GameResult value") from error
+        if normalized_result is GameResult.IN_PROGRESS:
+            raise ValueError("result must be terminal")
 
-        object.__setattr__(self, "game_id", str(self.game_id))
+        if not isinstance(self.game_id, (str, UUID)):
+            raise ValueError("game_id must be a valid UUID")
+        try:
+            game_id = str(UUID(str(self.game_id)))
+        except (AttributeError, TypeError, ValueError) as error:
+            raise ValueError("game_id must be a valid UUID") from error
+
+        object.__setattr__(self, "game_id", game_id)
         object.__setattr__(self, "completed_at", self.completed_at.astimezone(UTC))
-        object.__setattr__(self, "result", result)
+        object.__setattr__(self, "result", normalized_result.value)
         object.__setattr__(
             self,
             "duration_seconds",
@@ -103,11 +122,8 @@ class MatchRecord:
             "ai_max_depth",
             _nonnegative_integer("ai_max_depth", self.ai_max_depth),
         )
-        object.__setattr__(
-            self,
-            "moves",
-            tuple(_normalize_move(move, self.board_size) for move in self.moves),
-        )
+        moves = _replay_moves(self.moves, self.board_size, normalized_result)
+        object.__setattr__(self, "moves", moves)
 
     def to_dict(self) -> dict[str, object]:
         """Return deterministic JSON-compatible values for the version-one schema."""
@@ -120,7 +136,10 @@ class MatchRecord:
             "player_x": self.player_x.to_dict(),
             "player_o": self.player_o.to_dict(),
             "result": self.result,
-            "moves": [[row, column] for row, column in self.moves],
+            "moves": [
+                [row, column]
+                for row, column in cast(tuple[Coordinate, ...], self.moves)
+            ],
             "duration_seconds": self.duration_seconds,
             "ai_nodes": self.ai_nodes,
             "ai_think_seconds": self.ai_think_seconds,
@@ -160,11 +179,53 @@ def _normalize_move(move: Coordinate | Move, board_size: int) -> Coordinate:
         or not isinstance(column, int)
     ):
         raise ValueError("move coordinates must be integers")
-    if not (
-        0 <= row < board_size and 0 <= column < board_size
-    ):
+    if not (0 <= row < board_size and 0 <= column < board_size):
         raise ValueError("move coordinates must be within board_size")
     return row, column
 
 
-__all__ = ["Coordinate", "MatchRecord", "PlayerDescriptor"]
+def _replay_moves(
+    moves: tuple[Coordinate | Move, ...],
+    board_size: int,
+    expected_result: GameResult,
+) -> tuple[Coordinate, ...]:
+    normalized, state = _replay_history(moves, board_size)
+    if state.result is not expected_result:
+        raise ValueError(
+            f"result {expected_result.value!r} does not match replay result "
+            f"{state.result.value!r}"
+        )
+    return normalized
+
+
+def _replay_history(
+    moves: tuple[Coordinate | Move, ...],
+    board_size: int,
+) -> tuple[tuple[Coordinate, ...], GameState]:
+    state = GameState(size=board_size)
+    normalized: list[Coordinate] = []
+    try:
+        indexed_moves = enumerate(moves)
+    except TypeError as error:
+        raise ValueError("moves must be an iterable of legal coordinates") from error
+
+    for index, move in indexed_moves:
+        if state.result is not GameResult.IN_PROGRESS:
+            raise ValueError("move history cannot continue after a terminal state")
+        if isinstance(move, Move) and move.player != state.current_player:
+            raise ValueError(
+                f"move history has invalid player alternation at index {index}"
+            )
+
+        coordinate = _normalize_move(move, board_size)
+        try:
+            state.make_move(*coordinate)
+        except GameError as error:
+            raise ValueError(
+                f"invalid move history at index {index}: {error}"
+            ) from error
+        normalized.append(coordinate)
+    return tuple(normalized), state
+
+
+__all__ = ["Coordinate", "MatchRecord", "PlayerDescriptor", "PlayerKind"]

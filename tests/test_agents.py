@@ -1,8 +1,12 @@
+import importlib
+
 import ai.heuristic_agent as heuristic_agent
 import pytest
 
 from ai.evaluator import score_move
+from ai.expert_agent import ExpertAgent
 from ai.heuristic_agent import HeuristicAgent
+from ai.minimax_agent import MinimaxAgent
 from ai.move_generator import generate_candidates
 from ai.random_agent import RandomAgent
 from game.game_state import GameResult, GameState
@@ -57,6 +61,29 @@ def test_random_agent_is_seed_reproducible():
     assert first.move == second.move
 
 
+def test_seeded_random_agent_is_position_derived_not_call_order_derived():
+    state = GameState()
+    state.make_move(7, 7)
+    agent = RandomAgent(seed=1)
+
+    first = agent.choose_move(state)
+    repeated = agent.choose_move(state)
+    fresh = RandomAgent(seed=1).choose_move(state)
+
+    assert first.move == repeated.move == fresh.move
+
+
+def test_agent_factory_has_a_low_level_module_and_evaluation_reexport():
+    factory = importlib.import_module("ai.factory")
+    evaluation = importlib.import_module("analytics.evaluation")
+
+    assert evaluation.create_agent is factory.create_agent
+    assert isinstance(factory.create_agent("easy", seed=3), RandomAgent)
+    assert isinstance(factory.create_agent("medium", seed=3), HeuristicAgent)
+    assert isinstance(factory.create_agent("hard", seed=3), MinimaxAgent)
+    assert isinstance(factory.create_agent("expert", seed=3), ExpertAgent)
+
+
 def test_random_agent_uses_center_opening_and_radius_one_candidates():
     agent = RandomAgent(seed=7)
     assert agent.choose_move(GameState()).move == (7, 7)
@@ -97,7 +124,10 @@ def test_agent_decisions_include_candidate_scores_and_zero_depth_metrics():
     for agent in (RandomAgent(seed=3), HeuristicAgent()):
         decision = agent.choose_move(state)
         assert decision.candidates
-        assert all(candidate.move in generate_candidates(state.board, agent.radius) for candidate in decision.candidates)
+        assert all(
+            candidate.move in generate_candidates(state.board, agent.radius)
+            for candidate in decision.candidates
+        )
         assert decision.evaluation == score_move(
             state.board, decision.move, state.current_player
         )

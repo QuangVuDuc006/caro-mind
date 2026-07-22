@@ -3,6 +3,7 @@ from time import monotonic
 
 from ai.models import AIDecision, SearchMetrics
 from ai.minimax_agent import MinimaxAgent
+from ai.random_agent import RandomAgent
 from game.game_state import GameState
 from ui.ai_coordinator import AICoordinator, AIError, AIResult
 
@@ -48,6 +49,19 @@ class _FailingAgent:
         raise RuntimeError("search exploded")
 
 
+class _BlockingRandomAgent(RandomAgent):
+    def __init__(self, seed: int) -> None:
+        super().__init__(seed)
+        self.chosen = Event()
+        self.release = Event()
+
+    def choose_move(self, state: GameState) -> AIDecision:
+        decision = super().choose_move(state)
+        self.chosen.set()
+        assert self.release.wait(1.0)
+        return decision
+
+
 def _wait_for_result(coordinator: AICoordinator):
     deadline = monotonic() + 1.0
     wake = Event()
@@ -78,6 +92,7 @@ def test_coordinator_returns_decision_with_generation_from_private_copy():
         assert state.board.occupied_count == 1
     finally:
         coordinator.close()
+
 
 def test_cancelled_generation_result_is_invisible_and_stale_validation_remains():
     coordinator = AICoordinator()
@@ -140,9 +155,7 @@ def test_invalidation_cancels_bundled_search_and_runs_replacement_generation():
         assert cancellation_checkpoint_entered.wait(1.0)
 
         invalidated_generation = coordinator.invalidate()
-        replacement_generation = coordinator.submit(
-            state, _InstantAgent((5, 5))
-        )
+        replacement_generation = coordinator.submit(state, _InstantAgent((5, 5)))
         release_checkpoint.set()
         result = _wait_for_result(coordinator)
 
@@ -201,7 +214,9 @@ def test_close_is_idempotent_and_stops_worker_thread():
     coordinator.close()
     coordinator.close()
 
-    assert not any(thread.name.startswith("caromind-ai") for thread in enumerate_threads())
+    assert not any(
+        thread.name.startswith("caromind-ai") for thread in enumerate_threads()
+    )
 
 
 def test_concurrent_close_callers_wait_for_the_same_shutdown():
@@ -261,4 +276,26 @@ def test_generation_is_monotonic_across_submit_and_invalidate():
 
         assert first < invalidated < second
     finally:
+        coordinator.close()
+
+
+def test_discarded_seeded_request_does_not_change_replacement_choice():
+    state = GameState()
+    state.make_move(7, 7)
+    expected = RandomAgent(seed=1).choose_move(state.copy()).move
+    agent = _BlockingRandomAgent(seed=1)
+    coordinator = AICoordinator()
+    try:
+        coordinator.submit(state, agent)
+        assert agent.chosen.wait(1.0)
+        coordinator.invalidate()
+        agent.release.set()
+
+        coordinator.submit(state, agent)
+        result = _wait_for_result(coordinator)
+
+        assert result.decision is not None
+        assert result.decision.move == expected
+    finally:
+        agent.release.set()
         coordinator.close()

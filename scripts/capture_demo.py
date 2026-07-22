@@ -44,7 +44,12 @@ def _representative_decision():
     )
 
 
-def capture(output_path: Path = OUTPUT_PATH) -> Path:
+def capture(
+    output_path: Path = OUTPUT_PATH,
+    *,
+    window_size: tuple[int, int] = WINDOW_SIZE,
+    analytics_expanded: bool = True,
+) -> Path:
     """Render and save the fixed 1280x800 application frame."""
     import pygame
 
@@ -58,12 +63,14 @@ def capture(output_path: Path = OUTPUT_PATH) -> Path:
         seed=20260720,
     )
     try:
+        app.reduced_motion = True
+        app.analytics_expanded = analytics_expanded
         app.handle_event(
             pygame.event.Event(
                 pygame.VIDEORESIZE,
-                size=WINDOW_SIZE,
-                w=WINDOW_SIZE[0],
-                h=WINDOW_SIZE[1],
+                size=window_size,
+                w=window_size[0],
+                h=window_size[1],
             )
         )
         for move in (

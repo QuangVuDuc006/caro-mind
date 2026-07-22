@@ -2,460 +2,45 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
-from math import isfinite
-from time import perf_counter
-from typing import Protocol
+from math import pi, sin
 
 import pygame
 
-from ai.models import AIDecision, CandidateScore, SearchMetrics
-from analytics.evaluation import create_agent
 from analytics.match_logger import JsonlMatchLogger
-from analytics.models import MatchRecord, PlayerDescriptor
 from config import (
     AI_DIFFICULTIES,
     DEFAULT_AI_DIFFICULTY,
     DEFAULT_MATCH_LOG_PATH,
     DEFAULT_WINDOW_SIZE,
+    MIN_NARROW_WINDOW_HEIGHT,
     MIN_WINDOW_SIZE,
     SUPPORTED_BOARD_SIZES,
     TARGET_FPS,
 )
 from game.constants import EMPTY, PLAYER_O, PLAYER_X
-from game.errors import GameError, GameFinishedError, WrongTurnError
-from game.game_state import GameMode, GameResult, GameState
+from game.errors import GameError
+from game.game_state import GameMode, GameResult
 
 from . import theme
 from .ai_coordinator import AICoordinator, AIAgent
+from .app_layout import AppLayout, calculate_app_layout
 from .board_renderer import BoardRenderer
 from .components import Button, Selector
-from .heatmap import normalize_scores
-from .layout import BoardGeometry
-
-
-class MatchLogger(Protocol):
-    """Append-only persistence boundary used by the desktop controller."""
-
-    def append(self, record: MatchRecord) -> None:
-        """Persist one terminal match."""
-
-
-def _human_side(value: int | str) -> int:
-    if value in (PLAYER_X, "x", "X"):
-        return PLAYER_X
-    if value in (PLAYER_O, "o", "O"):
-        return PLAYER_O
-    raise ValueError("human_side must be PLAYER_X, PLAYER_O, 'x', or 'o'")
-
-
-class GameController:
-    """Own match orchestration without depending on Pygame display state."""
-
-    def __init__(
-        self,
-        *,
-        size: int = 15,
-        mode: GameMode | str = GameMode.HUMAN_VS_HUMAN,
-        human_side: int | str = PLAYER_X,
-        difficulty: str = DEFAULT_AI_DIFFICULTY,
-        seed: int | None = None,
-        coordinator: AICoordinator | None = None,
-        agents: Mapping[int, AIAgent] | None = None,
-        match_logger: MatchLogger | None = None,
-    ) -> None:
-        game_mode, side, level = self._validated_setup(
-            size, mode, human_side, difficulty, seed
-        )
-        self.coordinator = coordinator or AICoordinator()
-        self._provided_agents = dict(agents or {})
-        self.match_logger = match_logger
-        self.seed = seed
-        self.human_side = side
-        self.difficulty = level
-        self.state = GameState(size=size, mode=game_mode)
-        self.agents: dict[int, AIAgent] = {}
-        self.last_decision: AIDecision | None = None
-        self.pending_generation: int | None = None
-        self.paused = False
-        self.status_message = ""
-        self.background_error: str | None = None
-        self._terminal_recorded = False
-        self._started_at = perf_counter()
-        self._ai_nodes = 0
-        self._ai_think_seconds = 0.0
-        self._ai_max_depth = 0
-        self._observed_agent_names: dict[int, str] = {}
-        self._closed = False
-        self._rebuild_agents()
-
-    @staticmethod
-    def _validated_setup(
-        size: int,
-        mode: GameMode | str,
-        human_side: int | str,
-        difficulty: str,
-        seed: int | None,
-    ) -> tuple[GameMode, int, str]:
-        if size not in SUPPORTED_BOARD_SIZES:
-            supported = ", ".join(str(value) for value in SUPPORTED_BOARD_SIZES)
-            raise ValueError(f"size must be one of: {supported}")
-        game_mode = GameMode(mode)
-        side = _human_side(human_side)
-        if not isinstance(difficulty, str):
-            raise ValueError("difficulty must be a string")
-        level = difficulty.strip().lower()
-        if level not in AI_DIFFICULTIES:
-            choices = ", ".join(AI_DIFFICULTIES)
-            raise ValueError(f"difficulty must be one of: {choices}")
-        if seed is not None and type(seed) is not int:
-            raise ValueError("seed must be an integer or None")
-        return game_mode, side, level
-
-    @property
-    def is_human_turn(self) -> bool:
-        if self.state.result is not GameResult.IN_PROGRESS:
-            return False
-        if self.state.mode is GameMode.HUMAN_VS_HUMAN:
-            return True
-        return (
-            self.state.mode is GameMode.HUMAN_VS_AI
-            and self.state.current_player == self.human_side
-        )
-
-    @property
-    def is_ai_turn(self) -> bool:
-        return (
-            self.state.result is GameResult.IN_PROGRESS
-            and self.state.current_player in self.agents
-        )
-
-    def apply_human_move(self, row: int, column: int) -> None:
-        if not self.is_human_turn:
-            raise WrongTurnError("Wait for the AI to finish its turn")
-        self._invalidate_pending()
-        self.state.make_move(row, column)
-        self.last_decision = None
-        self.background_error = None
-        self.status_message = ""
-        self.record_terminal_if_needed()
-
-    def apply_ai_decision(self, decision: AIDecision) -> None:
-        if not self.is_ai_turn:
-            raise WrongTurnError("The current turn is not controlled by AI")
-        if not isinstance(decision, AIDecision):
-            raise ValueError("AI must return an AIDecision")
-        self._validate_decision_payload(decision)
-        move = decision.move
-        assert move is not None  # Payload validation narrows the immutable record.
-        row, column = move
-        if self.state.board.cells[row][column] != EMPTY:
-            raise ValueError(f"AI move is occupied: {move}")
-
-        player = self.state.current_player
-        self.state.make_move(row, column)
-        self.last_decision = decision
-        self.background_error = None
-        self.status_message = ""
-        self._observed_agent_names[player] = decision.agent_name
-        self._ai_nodes += decision.metrics.nodes
-        self._ai_think_seconds += decision.metrics.elapsed_seconds
-        self._ai_max_depth = max(self._ai_max_depth, decision.metrics.depth)
-        self.record_terminal_if_needed()
-
-    def schedule_ai_if_needed(self) -> bool:
-        if (
-            not self.is_ai_turn
-            or self.coordinator.pending
-            or self.background_error is not None
-            or (self.state.mode is GameMode.AI_VS_AI and self.paused)
-        ):
-            return False
-        agent = self.agents[self.state.current_player]
-        self.pending_generation = self.coordinator.submit(self.state, agent)
-        return True
-
-    def poll_ai_result(self) -> bool:
-        result = self.coordinator.poll()
-        if result is None:
-            return False
-        if self.pending_generation == result.generation:
-            self.pending_generation = None
-        if not self.coordinator.is_current(result):
-            return False
-        if result.error is not None:
-            self.background_error = (
-                f"AI error · {result.error.exception_type}: {result.error.message}"
-            )
-            if self.state.mode is GameMode.AI_VS_AI:
-                self.paused = True
-            return False
-        if result.decision is None:
-            self.background_error = "AI error · worker returned no decision"
-            if self.state.mode is GameMode.AI_VS_AI:
-                self.paused = True
-            return False
-        try:
-            self.apply_ai_decision(result.decision)
-        except (TypeError, ValueError, OverflowError) as error:
-            self.background_error = f"AI error · {error}"
-            if self.state.mode is GameMode.AI_VS_AI:
-                self.paused = True
-            return False
-        return True
-
-    def update(self) -> None:
-        self.poll_ai_result()
-        self.schedule_ai_if_needed()
-
-    def retry_ai(self) -> None:
-        self.background_error = None
-        if self.state.mode is GameMode.AI_VS_AI:
-            self.paused = False
-
-    def toggle_pause(self) -> None:
-        if self.state.mode is not GameMode.AI_VS_AI:
-            if self.background_error is not None:
-                self.retry_ai()
-            return
-        if self.paused:
-            self.paused = False
-            self.background_error = None
-        else:
-            self.paused = True
-            self._invalidate_pending()
-
-    def undo(self) -> None:
-        if self.state.result is not GameResult.IN_PROGRESS:
-            raise GameFinishedError("Restart to play another match after a result")
-        self._invalidate_pending()
-        count = 1
-        if (
-            self.state.mode is GameMode.HUMAN_VS_AI
-            and self.state.current_player == self.human_side
-            and len(self.state.board.moves) >= 2
-            and self.state.board.moves[-2].player == self.human_side
-            and self.state.board.moves[-1].player != self.human_side
-        ):
-            count = 2
-        count = min(count, len(self.state.board.moves))
-        if count == 0:
-            self.state.undo_move()
-        for _ in range(count):
-            self.state.undo_move()
-        if self.state.mode is GameMode.AI_VS_AI:
-            self.paused = True
-        self.last_decision = None
-        self.background_error = None
-        self.status_message = (
-            "Last turn removed." if count == 2 else "Last move removed."
-        )
-
-    def restart(self) -> None:
-        self._invalidate_pending()
-        self.state.restart()
-        self.last_decision = None
-        self.background_error = None
-        self.status_message = "A fresh board is ready."
-        self._reset_match_tracking()
-
-    def configure(
-        self,
-        *,
-        mode: GameMode | str,
-        size: int,
-        human_side: int | str,
-        difficulty: str,
-    ) -> None:
-        game_mode, side, level = self._validated_setup(
-            size, mode, human_side, difficulty, self.seed
-        )
-        self._invalidate_pending()
-        self.human_side = side
-        self.difficulty = level
-        self.state = GameState(size=size, mode=game_mode)
-        self.paused = False
-        self.last_decision = None
-        self.background_error = None
-        self.status_message = "Setup updated."
-        self._reset_match_tracking()
-        self._rebuild_agents()
-
-    def record_terminal_if_needed(self) -> None:
-        if (
-            self.state.result is GameResult.IN_PROGRESS
-            or self._terminal_recorded
-        ):
-            return
-        self._terminal_recorded = True
-        if self.match_logger is None:
-            return
-        try:
-            self.match_logger.append(
-                MatchRecord(
-                    board_size=self.state.board.size,
-                    seed=self.seed,
-                    player_x=self._player_descriptor(PLAYER_X),
-                    player_o=self._player_descriptor(PLAYER_O),
-                    result=self.state.result,
-                    moves=tuple(move.position for move in self.state.board.moves),
-                    duration_seconds=perf_counter() - self._started_at,
-                    ai_nodes=self._ai_nodes,
-                    ai_think_seconds=self._ai_think_seconds,
-                    ai_max_depth=self._ai_max_depth,
-                )
-            )
-        except Exception as error:  # Persistence failures must not break the match.
-            self.background_error = f"Match log error · {error}"
-
-    def close(self) -> None:
-        self._closed = True
-        self.coordinator.close()
-
-    def _invalidate_pending(self) -> None:
-        self.coordinator.invalidate()
-        self.pending_generation = None
-
-    def _reset_match_tracking(self) -> None:
-        self._terminal_recorded = False
-        self._started_at = perf_counter()
-        self._ai_nodes = 0
-        self._ai_think_seconds = 0.0
-        self._ai_max_depth = 0
-        self._observed_agent_names.clear()
-
-    def _ai_players(self) -> tuple[int, ...]:
-        if self.state.mode is GameMode.HUMAN_VS_HUMAN:
-            return ()
-        if self.state.mode is GameMode.HUMAN_VS_AI:
-            return (
-                PLAYER_O if self.human_side == PLAYER_X else PLAYER_X,
-            )
-        return PLAYER_X, PLAYER_O
-
-    def _rebuild_agents(self) -> None:
-        agents: dict[int, AIAgent] = {}
-        for player in self._ai_players():
-            if player in self._provided_agents:
-                agents[player] = self._provided_agents[player]
-                continue
-            agent_seed = self.seed
-            if agent_seed is not None and player == PLAYER_O:
-                agent_seed += 1
-            agents[player] = create_agent(self.difficulty, seed=agent_seed)
-        self.agents = agents
-
-    def _player_descriptor(self, player: int) -> PlayerDescriptor:
-        if player not in self.agents:
-            return PlayerDescriptor(kind="human", name="Human")
-        agent = self.agents[player]
-        return PlayerDescriptor(
-            kind="ai",
-            name=self.difficulty.title(),
-            agent_name=self._observed_agent_names.get(player, type(agent).__name__),
-        )
-
-    def _validate_decision_payload(self, decision: AIDecision) -> None:
-        selected_move = self._validate_position("move", decision.move)
-        self._validate_finite_number("evaluation", decision.evaluation)
-        if not isinstance(decision.candidates, tuple):
-            raise ValueError("AI decision candidates must be a tuple")
-        candidate_positions: set[tuple[int, int]] = set()
-        selected_scores: list[float | int] = []
-        for index, candidate in enumerate(decision.candidates):
-            if not isinstance(candidate, CandidateScore):
-                raise ValueError(f"AI candidate {index} must be a CandidateScore")
-            position = self._validate_position(
-                f"candidate {index} move", candidate.move
-            )
-            if position in candidate_positions:
-                raise ValueError(f"AI candidate moves must be unique: {position}")
-            candidate_positions.add(position)
-            row, column = position
-            if self.state.board.cells[row][column] != EMPTY:
-                raise ValueError(f"AI candidate move is occupied: {position}")
-            self._validate_finite_number(f"candidate {index} score", candidate.score)
-            if position == selected_move:
-                selected_scores.append(candidate.score)
-        if len(selected_scores) != 1:
-            raise ValueError("AI selected move must appear exactly once in candidates")
-        if selected_scores[0] != decision.evaluation:
-            raise ValueError("AI selected candidate score must match evaluation")
-
-        metrics = decision.metrics
-        if not isinstance(metrics, SearchMetrics):
-            raise ValueError("AI decision metrics must be SearchMetrics")
-        for field in ("depth", "nodes", "prunes", "table_hits"):
-            value = getattr(metrics, field)
-            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-                raise ValueError(f"metrics.{field} must be a non-negative integer")
-        self._validate_finite_number(
-            "metrics.elapsed_seconds",
-            metrics.elapsed_seconds,
-            nonnegative=True,
-        )
-
-        if not isinstance(decision.principal_variation, tuple):
-            raise ValueError("AI principal variation must be a tuple")
-        if not decision.principal_variation:
-            raise ValueError("AI principal variation must not be empty")
-        if decision.principal_variation[0] != selected_move:
-            raise ValueError("AI principal variation must begin with selected move")
-        variation_state = self.state.copy()
-        for index, position in enumerate(decision.principal_variation):
-            row, column = self._validate_position(
-                f"principal variation {index}", position
-            )
-            if variation_state.result is not GameResult.IN_PROGRESS:
-                raise ValueError(
-                    "AI principal variation cannot continue after a terminal move"
-                )
-            if variation_state.board.cells[row][column] != EMPTY:
-                raise ValueError(
-                    f"AI principal variation move is occupied: {(row, column)}"
-                )
-            variation_state.make_move(row, column)
-        if not isinstance(decision.agent_name, str) or not decision.agent_name.strip():
-            raise ValueError("AI agent_name must be a non-empty string")
-
-    def _validate_position(
-        self,
-        name: str,
-        position: object,
-    ) -> tuple[int, int]:
-        if (
-            not isinstance(position, tuple)
-            or len(position) != 2
-            or any(
-                isinstance(value, bool) or not isinstance(value, int)
-                for value in position
-            )
-        ):
-            raise ValueError(f"AI {name} must be an integer coordinate tuple")
-        row, column = position
-        if not self.state.board.in_bounds(row, column):
-            raise ValueError(f"AI {name} is out of bounds: {position}")
-        return row, column
-
-    @staticmethod
-    def _validate_finite_number(
-        name: str,
-        value: object,
-        *,
-        nonnegative: bool = False,
-    ) -> float:
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            qualifier = "finite non-negative" if nonnegative else "finite"
-            raise ValueError(f"{name} must be a {qualifier} number")
-        try:
-            normalized = float(value)
-        except (TypeError, ValueError, OverflowError) as error:
-            qualifier = "finite non-negative" if nonnegative else "finite"
-            raise ValueError(f"{name} must be a {qualifier} number") from error
-        if not isfinite(normalized) or (nonnegative and normalized < 0):
-            qualifier = "finite non-negative" if nonnegative else "finite"
-            raise ValueError(f"{name} must be a {qualifier} number")
-        return normalized
+from .control_panel import ControlAction, ControlPanel, ControlViewState
+from .game_controller import GameController, MatchLogger
+from .presentation import (
+    AnalysisView,
+    StatusTone,
+    coordinate,
+    decision_heatmap,
+    derive_analysis_view,
+    derive_status_view,
+    format_evaluation,
+    last_move_text,
+    mode_label,
+)
 
 
 class PygameApp(GameController):
@@ -497,86 +82,140 @@ class PygameApp(GameController):
         self.renderer = BoardRenderer()
         self.heatmap_enabled = True
         self.current_heatmap: dict[tuple[int, int], float] = {}
+        self.analytics_expanded = False
+        self.pointer_is_playable = False
+        self.reduced_motion = os.environ.get("CAROMIND_REDUCED_MOTION") == "1"
+        self._rendered_move_count = 0
+        self._move_animation_started = 0
 
-        self.title_font = pygame.font.SysFont(theme.FONT_NAME, 32, bold=True)
+        self.title_font = pygame.font.SysFont(theme.FONT_NAME, 30, bold=True)
         self.heading_font = pygame.font.SysFont(theme.FONT_NAME, 19, bold=True)
-        self.body_font = pygame.font.SysFont(theme.FONT_NAME, 16)
-        self.small_font = pygame.font.SysFont(theme.FONT_NAME, 13)
+        self.body_font = pygame.font.SysFont(theme.FONT_NAME, 15)
+        self.small_font = pygame.font.SysFont(theme.FONT_NAME, 12)
+        self.metric_font = pygame.font.SysFont(theme.FONT_MONO, 14, bold=True)
 
-        self.geometry = BoardGeometry(0, 0, 1, size)
-        self.panel_rect = pygame.Rect(0, 0, 1, 1)
-        self.mode_button = Selector(pygame.Rect(0, 0, 1, 1), "Mode", "")
-        self.size_button = Selector(pygame.Rect(0, 0, 1, 1), "Board", "")
-        self.side_button = Selector(pygame.Rect(0, 0, 1, 1), "Human", "")
-        self.difficulty_button = Selector(
-            pygame.Rect(0, 0, 1, 1), "AI level", ""
-        )
-        self.heatmap_button = Button(pygame.Rect(0, 0, 1, 1), "Heatmap on")
-        self.pause_button = Button(pygame.Rect(0, 0, 1, 1), "Pause AI")
-        self.restart_button = Button(pygame.Rect(0, 0, 1, 1), "Restart", accent=True)
-        self.undo_button = Button(pygame.Rect(0, 0, 1, 1), "Undo")
-        self._sync_control_labels()
+        self.control_panel = ControlPanel()
+        self._layout: AppLayout | None = None
         self._reflow(*self.screen.get_size())
 
     def _reflow(self, width: int, height: int) -> None:
-        margin = max(18, min(32, round(min(width, height) * 0.04)))
-        panel_width = max(315, min(390, round(width * 0.32)))
-        board_pixels = max(
-            200,
-            min(height - 2 * margin, width - panel_width - 3 * margin),
+        self._layout = calculate_app_layout(
+            width,
+            height,
+            board_size=self.state.board.size,
+            analytics_expanded=self.analytics_expanded,
         )
-        board_left = margin
-        board_top = (height - board_pixels) // 2
-        self.geometry = BoardGeometry(
-            left=board_left,
-            top=board_top,
-            pixels=board_pixels,
-            size=self.state.board.size,
-        )
+        self.control_panel.apply_layout(self._layout)
+        self._sync_control_labels()
 
-        panel_left = board_left + board_pixels + margin
-        self.panel_rect = pygame.Rect(
-            panel_left,
-            margin,
-            max(210, width - panel_left - margin),
-            height - 2 * margin,
-        )
-        inner_left = self.panel_rect.left + 18
-        inner_width = self.panel_rect.width - 36
-        gap = 8
-        column_width = (inner_width - gap) // 2
+    @property
+    def layout(self) -> AppLayout:
+        assert self._layout is not None
+        return self._layout
 
-        selector_top = self.panel_rect.top + 69
-        selectors = (
-            self.mode_button,
-            self.size_button,
-            self.side_button,
-            self.difficulty_button,
-        )
-        for index, selector in enumerate(selectors):
-            row, column = divmod(index, 2)
-            selector.rect = pygame.Rect(
-                inner_left + column * (column_width + gap),
-                selector_top + row * 50,
-                column_width,
-                42,
-            )
+    @property
+    def geometry(self):
+        return self.layout.geometry
 
-        control_top = self.panel_rect.bottom - 96
-        controls = (
-            self.heatmap_button,
-            self.pause_button,
-            self.undo_button,
-            self.restart_button,
-        )
-        for index, button in enumerate(controls):
-            row, column = divmod(index, 2)
-            button.rect = pygame.Rect(
-                inner_left + column * (column_width + gap),
-                control_top + row * 48,
-                column_width,
-                40,
-            )
+    @property
+    def panel_rect(self) -> pygame.Rect:
+        return pygame.Rect(self.layout.panel_rect)
+
+    @property
+    def analytics_rect(self) -> pygame.Rect:
+        return pygame.Rect(self.layout.analytics_rect)
+
+    @property
+    def is_narrow_layout(self) -> bool:
+        return self.layout.is_narrow
+
+    @property
+    def controls_collapsed_for_analysis(self) -> bool:
+        return self.layout.controls_collapsed
+
+    @property
+    def mode_button(self) -> Selector:
+        return self.control_panel.mode_button
+
+    @property
+    def size_button(self) -> Selector:
+        return self.control_panel.size_button
+
+    @property
+    def side_button(self) -> Selector:
+        return self.control_panel.side_button
+
+    @property
+    def difficulty_button(self) -> Selector:
+        return self.control_panel.difficulty_button
+
+    @property
+    def heatmap_button(self) -> Button:
+        return self.control_panel.heatmap_button
+
+    @property
+    def pause_button(self) -> Button:
+        return self.control_panel.pause_button
+
+    @property
+    def undo_button(self) -> Button:
+        return self.control_panel.undo_button
+
+    @property
+    def restart_button(self) -> Button:
+        return self.control_panel.restart_button
+
+    @property
+    def analytics_button(self) -> Button:
+        return self.control_panel.analytics_button
+
+    @property
+    def focusable_controls(self) -> tuple[Selector | Button, ...]:
+        return self.control_panel.visible_controls
+
+    def _set_focus(self, index: int) -> None:
+        controls = self.focusable_controls
+        if not controls:
+            self.control_panel.clear_focus()
+            return
+        self.control_panel.focus_control(controls[index % len(controls)])
+
+    def _move_focus(self, step: int) -> None:
+        self.control_panel.move_focus(step)
+
+    def _activate_control(self, control: Selector | Button) -> None:
+        if not control.enabled or not control.visible:
+            return
+        self.control_panel.focus_control(control)
+        action = self.control_panel.focused_action
+        if action is not None:
+            self._execute_action(action)
+
+    def _execute_action(self, action: ControlAction) -> None:
+        if action is ControlAction.MODE:
+            self._cycle_setup("mode")
+        elif action is ControlAction.SIZE:
+            self._cycle_setup("size")
+        elif action is ControlAction.SIDE:
+            self._cycle_setup("side")
+        elif action is ControlAction.DIFFICULTY:
+            self._cycle_setup("difficulty")
+        elif action is ControlAction.HEATMAP:
+            self.heatmap_enabled = not self.heatmap_enabled
+        elif action is ControlAction.PAUSE:
+            self.toggle_pause()
+        elif action is ControlAction.RESTART:
+            self.restart()
+            self.hover_cell = None
+        elif action is ControlAction.UNDO:
+            try:
+                self.undo()
+            except GameError:
+                self.status_message = "There is no move to undo yet."
+        elif action is ControlAction.ANALYTICS:
+            self.analytics_expanded = not self.analytics_expanded
+            self._reflow(*self.screen.get_size())
+        self._sync_control_labels()
 
     def handle_event(self, event: pygame.event.Event) -> None:
         if event.type == pygame.QUIT:
@@ -584,94 +223,157 @@ class PygameApp(GameController):
             return
         if event.type == pygame.VIDEORESIZE:
             width = max(MIN_WINDOW_SIZE[0], event.w)
-            height = max(MIN_WINDOW_SIZE[1], event.h)
+            minimum_height = (
+                MIN_NARROW_WINDOW_HEIGHT if width < 760 else MIN_WINDOW_SIZE[1]
+            )
+            height = max(minimum_height, event.h)
             self.screen = pygame.display.set_mode((width, height), pygame.RESIZABLE)
             self._reflow(width, height)
             self.hover_cell = None
+            self._set_pointer_cursor(False)
+            return
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_TAB:
+                step = -1 if event.mod & pygame.KMOD_SHIFT else 1
+                self._move_focus(step)
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                action = self.control_panel.activate_focused()
+                if action is not None:
+                    self._execute_action(action)
+            elif event.key == pygame.K_ESCAPE and self.analytics_expanded:
+                self.analytics_expanded = False
+                self._reflow(*self.screen.get_size())
+                self._sync_control_labels()
             return
         if event.type == pygame.MOUSEMOTION:
-            self.hover_cell = (
-                self.geometry.cell_at(*event.pos) if self.is_human_turn else None
+            cell = (
+                self.geometry.point_to_cell(*event.pos) if self.is_human_turn else None
             )
+            playable = (
+                cell is not None and self.state.board.cells[cell[0]][cell[1]] == EMPTY
+            )
+            self.hover_cell = cell if playable else None
+            self._set_pointer_cursor(playable)
             return
         if event.type != pygame.MOUSEBUTTONUP or event.button != 1:
             return
 
-        if self.mode_button.contains(event.pos):
-            self._cycle_setup("mode")
-            return
-        if self.size_button.contains(event.pos):
-            self._cycle_setup("size")
-            return
-        if self.side_button.contains(event.pos):
-            self._cycle_setup("side")
-            return
-        if self.difficulty_button.contains(event.pos):
-            self._cycle_setup("difficulty")
-            return
-        if self.heatmap_button.contains(event.pos):
-            self.heatmap_enabled = not self.heatmap_enabled
-            self._sync_control_labels()
-            return
-        if self.pause_button.contains(event.pos):
-            self.toggle_pause()
-            self._sync_control_labels()
-            return
-        if self.restart_button.contains(event.pos):
-            self.restart()
-            self.hover_cell = None
-            self._sync_control_labels()
-            return
-        if self.undo_button.contains(event.pos):
-            try:
-                self.undo()
-            except GameError:
-                self.status_message = "There is no move to undo yet."
-            self._sync_control_labels()
+        action = self.control_panel.action_at(event.pos)
+        if action is not None:
+            self.control_panel.focus(action)
+            self._execute_action(action)
             return
 
-        cell = self.geometry.cell_at(*event.pos)
+        cell = self.geometry.point_to_cell(*event.pos)
         if cell is None:
             return
         try:
             self.apply_human_move(*cell)
+            self._set_pointer_cursor(False)
         except GameError as error:
             self.status_message = str(error)
         self._sync_control_labels()
 
+    def _set_pointer_cursor(self, playable: bool) -> None:
+        if self.pointer_is_playable == playable:
+            return
+        self.pointer_is_playable = playable
+        cursor = pygame.SYSTEM_CURSOR_HAND if playable else pygame.SYSTEM_CURSOR_ARROW
+        try:
+            pygame.mouse.set_cursor(cursor)
+        except pygame.error:
+            pass
+
     def render(self) -> None:
         self.screen.fill(theme.BACKGROUND)
         snapshot = self.state.snapshot()
-        self.current_heatmap = self._decision_heatmap()
+        if len(snapshot.moves) != self._rendered_move_count:
+            self._rendered_move_count = len(snapshot.moves)
+            self._move_animation_started = pygame.time.get_ticks()
+        self.current_heatmap = decision_heatmap(self.last_decision)
         self.renderer.draw(
             self.screen,
             snapshot,
             self.geometry,
             hover_cell=self.hover_cell if self.is_human_turn else None,
             heatmap=self.current_heatmap if self.heatmap_enabled else None,
+            preview_player=snapshot.current_player if self.is_human_turn else None,
+            move_progress=self._move_progress(),
         )
         self._draw_panel(snapshot)
         pygame.display.flip()
 
+    def _move_progress(self) -> float:
+        if self.reduced_motion or self._rendered_move_count == 0:
+            return 1.0
+        elapsed = pygame.time.get_ticks() - self._move_animation_started
+        linear = max(0.0, min(1.0, elapsed / theme.TRANSITION_MS))
+        return 1.0 - (1.0 - linear) ** 3
+
     def _draw_panel(self, snapshot) -> None:
-        pygame.draw.rect(self.screen, theme.SURFACE, self.panel_rect, border_radius=18)
+        pygame.draw.rect(
+            self.screen,
+            theme.SURFACE,
+            self.panel_rect,
+            border_radius=theme.RADIUS_PANEL,
+        )
         pygame.draw.rect(
             self.screen,
             theme.BORDER,
             self.panel_rect,
             width=1,
-            border_radius=18,
+            border_radius=theme.RADIUS_PANEL,
         )
-        x = self.panel_rect.left + 18
-        y = self.panel_rect.top + 17
-        mark = pygame.Rect(x, y + 3, 8, 26)
-        pygame.draw.rect(self.screen, theme.ACCENT, mark, border_radius=5)
+        padding = self.layout.padding
+        x = self.panel_rect.left + padding
+        y = self.panel_rect.top + 11
+        mark = pygame.Rect(x, y + 4, 5, 24)
+        pygame.draw.rect(self.screen, theme.ACCENT, mark, border_radius=3)
         title = self.title_font.render("CaroMind", True, theme.TEXT)
-        self.screen.blit(title, (x + 17, y - 2))
-        subtitle = self.small_font.render("LOCAL PLAY / AI LAB", True, theme.TEXT_MUTED)
-        self.screen.blit(subtitle, (x + 18, y + 36))
+        self.screen.blit(title, (x + 13, y - 3))
+        subtitle = self.small_font.render(
+            "Caro with a thinking partner", True, theme.TEXT_MUTED
+        )
+        self.screen.blit(subtitle, (x + 14, y + 28))
 
         mouse_position = pygame.mouse.get_pos()
+        self._sync_control_labels()
+        status_rect = pygame.Rect(self.layout.status_rect)
+        pygame.draw.rect(
+            self.screen,
+            theme.SURFACE_SOFT,
+            status_rect,
+            border_radius=12,
+        )
+        status_view = self._status_view(snapshot)
+        status_color = self._tone_color(status_view.tone)
+        indicator_width = 4
+        if self.coordinator.pending and not self.reduced_motion:
+            phase = (sin(pygame.time.get_ticks() / 520 * pi) + 1.0) / 2.0
+            indicator_width = 4 + round(phase * 2)
+        pygame.draw.rect(
+            self.screen,
+            status_color,
+            pygame.Rect(
+                status_rect.left,
+                status_rect.top + 10,
+                indicator_width,
+                status_rect.height - 20,
+            ),
+            border_radius=3,
+        )
+        status_text = self.heading_font.render(status_view.title, True, status_color)
+        self.screen.blit(status_text, (status_rect.left + 14, status_rect.top + 10))
+        detail_color = self._tone_color(status_view.detail_tone)
+        self._draw_fitted_text(
+            status_view.detail,
+            self.small_font,
+            detail_color,
+            status_rect.left + 14,
+            status_rect.top + 38,
+            status_rect.width - 28,
+        )
+
         for selector in (
             self.mode_button,
             self.size_button,
@@ -685,93 +387,164 @@ class PygameApp(GameController):
                 mouse_position,
             )
 
-        status_rect = pygame.Rect(
-            x,
-            self.panel_rect.top + 170,
-            self.panel_rect.width - 36,
-            76,
-        )
-        pygame.draw.rect(self.screen, theme.SURFACE_RAISED, status_rect, border_radius=14)
-        eyebrow = self.small_font.render("MATCH STATUS", True, theme.TEXT_MUTED)
-        self.screen.blit(eyebrow, (status_rect.left + 13, status_rect.top + 9))
-        status, status_color = self._status(snapshot)
-        status_text = self.heading_font.render(status, True, status_color)
-        self.screen.blit(status_text, (status_rect.left + 13, status_rect.top + 29))
-        detail_color = theme.ERROR if self.background_error else theme.TEXT_MUTED
-        self._draw_fitted_text(
-            self._status_detail(snapshot),
-            self.small_font,
-            detail_color,
-            status_rect.left + 13,
-            status_rect.top + 53,
-            status_rect.width - 26,
-        )
-
-        analytics_rect = pygame.Rect(
-            x,
-            status_rect.bottom + 10,
-            self.panel_rect.width - 36,
-            max(1, self.heatmap_button.rect.top - status_rect.bottom - 20),
-        )
-        self._draw_analytics(analytics_rect)
-
-        self._sync_control_labels()
         self.heatmap_button.draw(self.screen, self.small_font, mouse_position)
         self.pause_button.draw(self.screen, self.small_font, mouse_position)
         self.undo_button.draw(self.screen, self.body_font, mouse_position)
         self.restart_button.draw(self.screen, self.body_font, mouse_position)
+        self.analytics_button.draw(self.screen, self.small_font, mouse_position)
+        analysis_view = self._analysis_view()
+        if self.analytics_expanded:
+            self._draw_analytics(self.analytics_rect, analysis_view)
+        else:
+            self._draw_analysis_summary(self.analytics_rect, analysis_view)
 
     def analytics_lines(self) -> tuple[str, ...]:
-        decision = self.last_decision
-        if decision is None:
-            message = "AI thinking..." if self.coordinator.pending else "No AI decision yet."
-            return (message,)
-        metrics = decision.metrics
-        move = self._coordinate(decision.move)
-        pv = " > ".join(
-            self._coordinate(position) for position in decision.principal_variation
-        )
-        candidates = sorted(
-            decision.candidates,
-            key=lambda candidate: (-candidate.score, candidate.move),
-        )[:5]
-        lines = [
-            f"Selected {move}  |  Eval {decision.evaluation:+.2f}",
-            f"Depth {metrics.depth}  |  Nodes {metrics.nodes:,}",
-            f"Prunes {metrics.prunes:,}  |  Table hits {metrics.table_hits:,}",
-            f"Elapsed {metrics.elapsed_seconds * 1000:.1f} ms",
-            f"PV {pv or '--'}",
-            "Top candidates",
-        ]
-        lines.extend(
-            f"#{rank}  {self._coordinate(candidate.move)}  {candidate.score:+.2f}"
-            for rank, candidate in enumerate(candidates, start=1)
-        )
-        return tuple(lines)
+        return self._analysis_view().lines
 
-    def _draw_analytics(self, rect: pygame.Rect) -> None:
-        pygame.draw.rect(self.screen, theme.SURFACE_RAISED, rect, border_radius=12)
-        pygame.draw.rect(self.screen, theme.BORDER, rect, width=1, border_radius=12)
-        title = "AI ANALYTICS"
-        if self.background_error:
-            title += " / ACTION NEEDED"
-        heading = self.small_font.render(title, True, theme.TEXT_MUTED)
+    def _draw_analysis_summary(
+        self,
+        rect: pygame.Rect,
+        view: AnalysisView,
+    ) -> None:
+        if rect.height < 18:
+            return
+        pygame.draw.line(
+            self.screen,
+            theme.BORDER,
+            (rect.left, rect.top),
+            (rect.right, rect.top),
+        )
+        self._draw_fitted_text(
+            view.summary,
+            self.small_font,
+            theme.TEXT_MUTED,
+            rect.left,
+            rect.top + 10,
+            rect.width,
+        )
+
+    def _draw_analytics(self, rect: pygame.Rect, view: AnalysisView) -> None:
+        if rect.height < 24:
+            return
+        pygame.draw.rect(
+            self.screen,
+            theme.SURFACE_SOFT,
+            rect,
+            border_radius=12,
+        )
+        heading = self.body_font.render(view.title, True, theme.TEXT)
         self.screen.blit(heading, (rect.left + 12, rect.top + 9))
-        line_height = 14
-        line_y = rect.top + 25
-        for line in self.analytics_lines():
-            if line_y + line_height > rect.bottom - 5:
-                break
-            color = theme.ACCENT if line == "Top candidates" else theme.TEXT
+
+        if view.empty_message is not None:
             self._draw_fitted_text(
-                line,
+                view.empty_message,
                 self.small_font,
-                color,
+                theme.TEXT_MUTED,
                 rect.left + 12,
-                line_y,
+                rect.top + 34,
                 rect.width - 24,
             )
-            line_y += line_height
+            return
+
+        inner_left = rect.left + 12
+        inner_width = rect.width - 24
+        gap = 10
+        column_width = (inner_width - gap) // 2
+        metric_top = rect.top + 34
+        self._draw_metric(
+            "Selected move",
+            view.selected_move,
+            inner_left,
+            metric_top,
+            column_width,
+        )
+        self._draw_metric(
+            "Evaluation",
+            view.evaluation,
+            inner_left + column_width + gap,
+            metric_top,
+            column_width,
+        )
+
+        if rect.height < 92:
+            return
+        second_row = metric_top + 42
+        self._draw_metric(
+            "Depth",
+            view.depth,
+            inner_left,
+            second_row,
+            column_width,
+        )
+        self._draw_metric(
+            "Elapsed",
+            view.elapsed,
+            inner_left + column_width + gap,
+            second_row,
+            column_width,
+        )
+
+        detail_y = second_row + 43
+        if detail_y + 14 >= rect.bottom:
+            return
+        self._draw_fitted_text(
+            view.metrics_detail,
+            self.small_font,
+            theme.TEXT_MUTED,
+            inner_left,
+            detail_y,
+            inner_width,
+        )
+
+        pv_y = detail_y + 21
+        if pv_y + 14 >= rect.bottom:
+            return
+        self._draw_fitted_text(
+            f"Principal variation  {view.principal_variation}",
+            self.small_font,
+            theme.TEXT,
+            inner_left,
+            pv_y,
+            inner_width,
+        )
+
+        candidate_y = pv_y + 25
+        if candidate_y + 16 >= rect.bottom:
+            return
+        candidate_label = self.small_font.render("Top candidates", True, theme.ACCENT)
+        self.screen.blit(candidate_label, (inner_left, candidate_y))
+        candidate_y += 19
+        for candidate in view.candidates:
+            if candidate_y + 15 > rect.bottom - 4:
+                break
+            rank_text = self.small_font.render(
+                f"{candidate.rank}.", True, theme.TEXT_FAINT
+            )
+            move_text = self.metric_font.render(candidate.move, True, theme.TEXT)
+            score_text = self.metric_font.render(
+                candidate.score, True, theme.TEXT_MUTED
+            )
+            self.screen.blit(rank_text, (inner_left, candidate_y + 1))
+            self.screen.blit(move_text, (inner_left + 22, candidate_y))
+            self.screen.blit(
+                score_text,
+                score_text.get_rect(topright=(rect.right - 12, candidate_y)),
+            )
+            candidate_y += 17
+
+    def analysis_title(self) -> str:
+        return self._analysis_view().title
+
+    def _draw_metric(
+        self,
+        label: str,
+        value: str,
+        x: int,
+        y: int,
+        width: int,
+    ) -> None:
+        self._draw_fitted_text(label, self.small_font, theme.TEXT_MUTED, x, y, width)
+        self._draw_fitted_text(value, self.metric_font, theme.TEXT, x, y + 15, width)
 
     def _draw_fitted_text(
         self,
@@ -790,23 +563,43 @@ class PygameApp(GameController):
         self.screen.blit(font.render(fitted, True, color), (x, y))
 
     def _status_detail(self, snapshot) -> str:
-        if self.background_error:
-            return self.background_error
-        if self.coordinator.pending:
-            return "AI is thinking in the background."
-        if self.paused and self.state.mode is GameMode.AI_VS_AI:
-            return "AI match paused. Resume when ready."
-        return self.status_message or self._last_move_text(snapshot)
+        return self._status_view(snapshot).detail
+
+    def match_status(self, snapshot) -> tuple[str, tuple[int, int, int]]:
+        view = self._status_view(snapshot)
+        return view.title, self._tone_color(view.tone)
 
     def _decision_heatmap(self) -> dict[tuple[int, int], float]:
-        if self.last_decision is None:
-            return {}
-        return normalize_scores(
-            {
-                candidate.move: candidate.score
-                for candidate in self.last_decision.candidates
-            }
+        return decision_heatmap(self.last_decision)
+
+    def _status_view(self, snapshot):
+        return derive_status_view(
+            snapshot,
+            mode=self.state.mode,
+            is_human_turn=self.is_human_turn,
+            is_ai_turn=self.is_ai_turn,
+            pending=self.coordinator.pending,
+            paused=self.paused,
+            issue=self.issue,
+            notice=self.notice,
+            status_message=self.status_message,
         )
+
+    def _analysis_view(self) -> AnalysisView:
+        return derive_analysis_view(
+            self.last_decision,
+            pending=self.coordinator.pending,
+            issue=self.issue,
+        )
+
+    @staticmethod
+    def _tone_color(tone: StatusTone) -> tuple[int, int, int]:
+        return {
+            StatusTone.TEXT: theme.TEXT,
+            StatusTone.ACCENT: theme.ACCENT,
+            StatusTone.MUTED: theme.TEXT_MUTED,
+            StatusTone.ERROR: theme.ERROR,
+        }[tone]
 
     def _cycle_setup(self, field: str) -> None:
         mode = self.state.mode
@@ -835,25 +628,21 @@ class PygameApp(GameController):
         self._reflow(*self.screen.get_size())
 
     def _sync_control_labels(self) -> None:
-        self.mode_button.value = self._mode_label(self.state.mode)
-        self.size_button.value = f"{self.state.board.size} x {self.state.board.size}"
-        self.side_button.value = "X (first)" if self.human_side == PLAYER_X else "O"
-        self.difficulty_button.value = self.difficulty.title()
-        self.side_button.enabled = self.state.mode is GameMode.HUMAN_VS_AI
-        self.difficulty_button.enabled = self.state.mode is not GameMode.HUMAN_VS_HUMAN
-        self.heatmap_button.label = (
-            "Heatmap on" if self.heatmap_enabled else "Heatmap off"
-        )
-        self.pause_button.enabled = (
-            self.state.mode is GameMode.AI_VS_AI or self.background_error is not None
-        )
-        if self.background_error is not None:
-            self.pause_button.label = "Retry AI"
-        else:
-            self.pause_button.label = "Resume AI" if self.paused else "Pause AI"
-        self.undo_button.enabled = (
-            bool(self.state.board.moves)
-            and self.state.result is GameResult.IN_PROGRESS
+        retryable_issue = self.issue is not None and self.issue.retryable
+        self.control_panel.sync(
+            ControlViewState(
+                mode=self.state.mode,
+                board_size=self.state.board.size,
+                human_side=self.human_side,
+                difficulty=self.difficulty,
+                heatmap_enabled=self.heatmap_enabled,
+                paused=self.paused,
+                analytics_expanded=self.analytics_expanded,
+                controls_visible=not self.controls_collapsed_for_analysis,
+                has_moves=bool(self.state.board.moves),
+                result=self.state.result,
+                retryable_issue=retryable_issue,
+            )
         )
 
     @staticmethod
@@ -863,9 +652,11 @@ class PygameApp(GameController):
 
     @staticmethod
     def _coordinate(move: tuple[int, int] | None) -> str:
-        if move is None:
-            return "--"
-        return f"{move[0] + 1},{move[1] + 1}"
+        return coordinate(move)
+
+    @staticmethod
+    def _format_evaluation(value: float) -> str:
+        return format_evaluation(value)
 
     @staticmethod
     def _status(snapshot) -> tuple[str, tuple[int, int, int]]:
@@ -880,24 +671,19 @@ class PygameApp(GameController):
 
     @staticmethod
     def _last_move_text(snapshot) -> str:
-        if not snapshot.moves:
-            return "X opens the game."
-        row, col = snapshot.moves[-1].position
-        return f"Last move · row {row + 1}, column {col + 1}"
+        return last_move_text(snapshot)
 
     @staticmethod
     def _mode_label(mode: GameMode) -> str:
-        return {
-            GameMode.HUMAN_VS_HUMAN: "Human vs Human",
-            GameMode.HUMAN_VS_AI: "Human vs AI",
-            GameMode.AI_VS_AI: "AI vs AI",
-        }[mode]
+        return mode_label(mode)
 
     def run(self) -> None:
         try:
             while self.running:
                 for event in pygame.event.get():
                     self.handle_event(event)
+                if not self.running:
+                    break
                 self.update()
                 self.render()
                 self.clock.tick(TARGET_FPS)

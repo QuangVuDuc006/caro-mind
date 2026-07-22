@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from math import inf, isfinite
+from threading import Event
 from time import perf_counter
 
 from config import (
@@ -28,7 +29,7 @@ class ExpertAgent(MinimaxAgent):
     def __init__(
         self,
         max_depth: int = EXPERT_SEARCH_MAX_DEPTH,
-        time_limit_seconds: float = EXPERT_TIME_LIMIT_SECONDS,
+        time_limit_seconds: float | None = EXPERT_TIME_LIMIT_SECONDS,
         top_k_by_depth: Mapping[int, int] | None = None,
         table_size: int = EXPERT_TRANSPOSITION_TABLE_SIZE,
     ) -> None:
@@ -38,13 +39,13 @@ class ExpertAgent(MinimaxAgent):
             or max_depth < 1
         ):
             raise ValueError("max_depth must be a positive integer")
-        if (
+        if time_limit_seconds is not None and (
             isinstance(time_limit_seconds, bool)
             or not isinstance(time_limit_seconds, (int, float))
             or time_limit_seconds <= 0
             or not isfinite(time_limit_seconds)
         ):
-            raise ValueError("time_limit_seconds must be positive and finite")
+            raise ValueError("time_limit_seconds must be positive and finite or None")
         if (
             isinstance(table_size, bool)
             or not isinstance(table_size, int)
@@ -53,9 +54,7 @@ class ExpertAgent(MinimaxAgent):
             raise ValueError("table_size must be a positive integer")
 
         configured_schedule = (
-            EXPERT_SEARCH_TOP_K_BY_DEPTH
-            if top_k_by_depth is None
-            else top_k_by_depth
+            EXPERT_SEARCH_TOP_K_BY_DEPTH if top_k_by_depth is None else top_k_by_depth
         )
         if not isinstance(configured_schedule, Mapping) or not configured_schedule:
             raise ValueError("top_k_by_depth must be a non-empty mapping")
@@ -84,12 +83,28 @@ class ExpertAgent(MinimaxAgent):
             use_alpha_beta=True,
             radius=EXPERT_CANDIDATE_RADIUS,
             top_k=max(schedule.values()),
-            time_limit_seconds=float(time_limit_seconds),
+            time_limit_seconds=time_limit_seconds,
         )
+
+    def choose_move_cancellable(
+        self,
+        state: GameState,
+        cancellation_event: Event,
+    ) -> AIDecision:
+        try:
+            return super().choose_move_cancellable(state, cancellation_event)
+        finally:
+            if cancellation_event.is_set():
+                self.table.clear()
+                self._table_root = None
 
     def choose_move(self, state: GameState) -> AIDecision:
         started = perf_counter()
-        deadline = started + self.time_limit_seconds
+        deadline = (
+            started + self.time_limit_seconds
+            if self.time_limit_seconds is not None
+            else None
+        )
         search_state = state.copy()
         root_player = search_state.current_player
         self._prepare_table(search_state)

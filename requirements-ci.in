@@ -1,0 +1,11 @@
+# Exact top-level versions reviewed for the v1.0 release gate.
+build==1.5.0
+mypy==1.20.2
+pip-audit==2.10.1
+pip==26.1.2
+pygame==2.6.1
+pytest==9.0.3
+pytest-cov==6.3.0
+ruff==0.15.22
+setuptools==83.0.0
+wheel==0.47.0

@@ -4,20 +4,30 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from time import perf_counter
-from typing import Sequence
+from typing import ClassVar, Sequence, cast
 
-from ai import BaseAgent, ExpertAgent, HeuristicAgent, MinimaxAgent, RandomAgent
+from ai import BaseAgent
+from ai.factory import AGENT_SPECS, create_agent
 from ai.models import AIDecision
-from analytics.models import MatchRecord, PlayerDescriptor
-from config import HARD_TIME_LIMIT_SECONDS
+from analytics.models import (
+    Coordinate,
+    MatchRecord,
+    PlayerDescriptor,
+    _nonnegative_finite_number,
+    _nonnegative_integer,
+    _replay_history,
+)
 from game.constants import EMPTY, PLAYER_O, PLAYER_X
 from game.game_state import GameMode, GameResult, GameState
+from game.move import Move
 
-AGENT_SPECS = ("easy", "medium", "hard", "expert")
 _GAME_SEED_STEP = 1009
 
 
@@ -25,25 +35,118 @@ class IllegalAgentMoveError(ValueError):
     """Raised when an agent does not return one currently legal coordinate."""
 
 
+class EvaluationTermination(str, Enum):
+    """Why an evaluation game stopped."""
+
+    TERMINAL = "terminal"
+    MOVE_CAP = "move_cap"
+
+
+@dataclass(frozen=True, slots=True)
+class MoveCapRecord:
+    """Evaluation-only telemetry for a game stopped before a terminal result."""
+
+    termination: ClassVar[EvaluationTermination] = EvaluationTermination.MOVE_CAP
+
+    board_size: int
+    seed: int | None
+    move_cap: int
+    player_x: PlayerDescriptor
+    player_o: PlayerDescriptor
+    moves: tuple[Coordinate | Move, ...]
+    duration_seconds: float
+    ai_nodes: int
+    ai_think_seconds: float
+    ai_max_depth: int
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.board_size, bool)
+            or not isinstance(self.board_size, int)
+            or self.board_size < 5
+        ):
+            raise ValueError("board_size must be an integer of at least 5")
+        if self.seed is not None and type(self.seed) is not int:
+            raise ValueError("seed must be an integer or None")
+        _positive_integer("move_cap", self.move_cap)
+        if not isinstance(self.player_x, PlayerDescriptor):
+            raise ValueError("player_x must be a PlayerDescriptor")
+        if not isinstance(self.player_o, PlayerDescriptor):
+            raise ValueError("player_o must be a PlayerDescriptor")
+
+        object.__setattr__(
+            self,
+            "duration_seconds",
+            _nonnegative_finite_number("duration_seconds", self.duration_seconds),
+        )
+        object.__setattr__(
+            self,
+            "ai_think_seconds",
+            _nonnegative_finite_number("ai_think_seconds", self.ai_think_seconds),
+        )
+        object.__setattr__(
+            self, "ai_nodes", _nonnegative_integer("ai_nodes", self.ai_nodes)
+        )
+        object.__setattr__(
+            self,
+            "ai_max_depth",
+            _nonnegative_integer("ai_max_depth", self.ai_max_depth),
+        )
+
+        moves, state = _replay_history(self.moves, self.board_size)
+        if state.result is not GameResult.IN_PROGRESS:
+            raise ValueError("move-cap replay must remain in progress")
+        if state.board.occupied_count != self.move_cap:
+            raise ValueError("move history must reach exactly move_cap")
+        object.__setattr__(self, "moves", moves)
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "termination": self.termination.value,
+            "board_size": self.board_size,
+            "seed": self.seed,
+            "move_cap": self.move_cap,
+            "player_x": self.player_x.to_dict(),
+            "player_o": self.player_o.to_dict(),
+            "moves": [
+                [row, column]
+                for row, column in cast(tuple[Coordinate, ...], self.moves)
+            ],
+            "duration_seconds": self.duration_seconds,
+            "ai_nodes": self.ai_nodes,
+            "ai_think_seconds": self.ai_think_seconds,
+            "ai_max_depth": self.ai_max_depth,
+        }
+
+
 @dataclass(frozen=True, slots=True)
 class EvaluationGame:
     """One recorded game plus tournament-relative side and depth metadata."""
 
-    record: MatchRecord
+    record: MatchRecord | MoveCapRecord
     agent_a_player: int
     depth_total: int
     decision_count: int
 
     @property
     def move_sequence(self) -> tuple[tuple[int, int], ...]:
-        return self.record.moves
+        return cast(tuple[tuple[int, int], ...], self.record.moves)
+
+    @property
+    def termination(self) -> EvaluationTermination:
+        if isinstance(self.record, MoveCapRecord):
+            return EvaluationTermination.MOVE_CAP
+        return EvaluationTermination.TERMINAL
 
     def to_dict(self) -> dict[str, object]:
+        capped = isinstance(self.record, MoveCapRecord)
         return {
             "agent_a_player": self.agent_a_player,
             "depth_total": self.depth_total,
             "decision_count": self.decision_count,
-            "match": self.record.to_dict(),
+            "termination": self.termination.value,
+            "match": None if capped else self.record.to_dict(),
+            "move_cap": self.record.to_dict() if capped else None,
         }
 
 
@@ -76,8 +179,17 @@ class EvaluationSummary:
         return sum(self._outcome(game) == "losses" for game in self.games)
 
     @property
+    def move_caps(self) -> int:
+        return sum(self._outcome(game) == "move_caps" for game in self.games)
+
+    @property
     def result_counts(self) -> dict[str, int]:
-        return {"wins": self.wins, "draws": self.draws, "losses": self.losses}
+        return {
+            "wins": self.wins,
+            "draws": self.draws,
+            "losses": self.losses,
+            "move_caps": self.move_caps,
+        }
 
     @property
     def move_sequences(self) -> tuple[tuple[tuple[int, int], ...], ...]:
@@ -115,7 +227,10 @@ class EvaluationSummary:
         return sum(game.depth_total for game in self.games)
 
     def _outcome(self, game: EvaluationGame) -> str:
-        result = game.record.result
+        record = game.record
+        if isinstance(record, MoveCapRecord):
+            return "move_caps"
+        result = record.result
         if result == GameResult.DRAW.value:
             return "draws"
         agent_a_won = (
@@ -125,7 +240,7 @@ class EvaluationSummary:
 
     def to_dict(self) -> dict[str, object]:
         return {
-            "schema_version": 1,
+            "schema_version": 2,
             "report_type": "evaluation",
             "agent_a": self.agent_a,
             "agent_b": self.agent_b,
@@ -142,26 +257,6 @@ class EvaluationSummary:
             },
             "games": [game.to_dict() for game in self.games],
         }
-
-
-def create_agent(spec: str, *, seed: int | None = None) -> BaseAgent:
-    """Build one of the four named AI levels after validating its specification."""
-    if not isinstance(spec, str):
-        raise ValueError("agent specification must be a string")
-    normalized = spec.strip().lower()
-    if normalized not in AGENT_SPECS:
-        choices = ", ".join(AGENT_SPECS)
-        raise ValueError(f"unknown agent {spec!r}; choose one of: {choices}")
-    if seed is not None and type(seed) is not int:
-        raise ValueError("seed must be an integer or None")
-
-    if normalized == "easy":
-        return RandomAgent(seed=seed)
-    if normalized == "medium":
-        return HeuristicAgent()
-    if normalized == "hard":
-        return MinimaxAgent(time_limit_seconds=HARD_TIME_LIMIT_SECONDS)
-    return ExpertAgent()
 
 
 def run_match(
@@ -215,28 +310,47 @@ def run_match(
         max_depth = max(max_depth, metrics.depth)
         depth_total += metrics.depth
         decision_count += 1
-        row, column = decision.move  # validated as a coordinate above
+        move = decision.move
+        if move is None:  # guarded by _validate_decision; keeps the contract local
+            raise IllegalAgentMoveError("agent returned no move for an active game")
+        row, column = move
         state.make_move(row, column)
 
-    result = (
-        state.result if state.result is not GameResult.IN_PROGRESS else GameResult.DRAW
+    player_x = PlayerDescriptor(
+        kind="ai", name=labels[PLAYER_X], agent_name=observed_names[PLAYER_X]
     )
-    record = MatchRecord(
-        board_size=size,
-        seed=seed,
-        player_x=PlayerDescriptor(
-            kind="ai", name=labels[PLAYER_X], agent_name=observed_names[PLAYER_X]
-        ),
-        player_o=PlayerDescriptor(
-            kind="ai", name=labels[PLAYER_O], agent_name=observed_names[PLAYER_O]
-        ),
-        result=result,
-        moves=tuple(move.position for move in state.board.moves),
-        duration_seconds=perf_counter() - started,
-        ai_nodes=total_nodes,
-        ai_think_seconds=total_think_seconds,
-        ai_max_depth=max_depth,
+    player_o = PlayerDescriptor(
+        kind="ai", name=labels[PLAYER_O], agent_name=observed_names[PLAYER_O]
     )
+    moves = tuple(move.position for move in state.board.moves)
+    duration_seconds = perf_counter() - started
+    record: MatchRecord | MoveCapRecord
+    if state.result is GameResult.IN_PROGRESS:
+        record = MoveCapRecord(
+            board_size=size,
+            seed=seed,
+            move_cap=move_cap,
+            player_x=player_x,
+            player_o=player_o,
+            moves=moves,
+            duration_seconds=duration_seconds,
+            ai_nodes=total_nodes,
+            ai_think_seconds=total_think_seconds,
+            ai_max_depth=max_depth,
+        )
+    else:
+        record = MatchRecord(
+            board_size=size,
+            seed=seed,
+            player_x=player_x,
+            player_o=player_o,
+            result=state.result,
+            moves=moves,
+            duration_seconds=duration_seconds,
+            ai_nodes=total_nodes,
+            ai_think_seconds=total_think_seconds,
+            ai_max_depth=max_depth,
+        )
     return EvaluationGame(
         record=record,
         agent_a_player=agent_a_player,
@@ -297,10 +411,11 @@ def format_summary(summary: EvaluationSummary) -> str:
     return "\n".join(
         (
             f"Evaluation: {summary.agent_a} vs {summary.agent_b}",
-            "games  wins  draws  losses  avg move(s)  avg nodes  avg depth",
+            "games  wins  draws  losses  caps  avg move(s)  avg nodes  avg depth",
             (
                 f"{summary.games_played:>5}  {summary.wins:>4}  "
                 f"{summary.draws:>5}  {summary.losses:>6}  "
+                f"{summary.move_caps:>4}  "
                 f"{summary.average_move_seconds:>11.6f}  "
                 f"{summary.average_nodes_per_move:>9.2f}  "
                 f"{summary.average_depth:>9.2f}"
@@ -357,11 +472,28 @@ def _validate_decision(decision: object, state: GameState) -> None:
 
 
 def _write_json(path: Path, payload: dict[str, object]) -> None:
+    serialized = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+    temporary_path: Path | None = None
+    try:
+        with NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary_file:
+            temporary_path = Path(temporary_file.name)
+            temporary_file.write(serialized)
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+        os.replace(temporary_path, path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -406,7 +538,9 @@ __all__ = [
     "AGENT_SPECS",
     "EvaluationGame",
     "EvaluationSummary",
+    "EvaluationTermination",
     "IllegalAgentMoveError",
+    "MoveCapRecord",
     "create_agent",
     "format_summary",
     "main",
