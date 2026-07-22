@@ -1,3 +1,4 @@
+import ast
 import subprocess
 import sys
 import tomllib
@@ -5,6 +6,23 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_runtime_analytics_does_not_import_ui():
+    forbidden_imports: list[str] = []
+    for module_path in (PROJECT_ROOT / "analytics").glob("*.py"):
+        tree = ast.parse(module_path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported_modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module is not None:
+                imported_modules = [node.module]
+            else:
+                continue
+            if any(name == "ui" or name.startswith("ui.") for name in imported_modules):
+                forbidden_imports.append(module_path.name)
+
+    assert forbidden_imports == []
 
 
 def test_setuptools_flat_layout_discovery_is_explicit():

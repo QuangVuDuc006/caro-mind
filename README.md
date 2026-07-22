@@ -40,7 +40,7 @@ assets/                  generated visual evidence
 reports/                 generated JSON evidence
 ```
 
-Dependencies point toward the domain: `ui` may use `analytics`, `ai`, and `game`; core analytics may use `ai` and `game`; `ai` may use `game`. The explicit `analytics.render_benchmark` adapter is the only analytics module allowed to import the Pygame application because it measures the full desktop frame path. The `game` and `ai` packages do not import Pygame. Search receives a private `GameState` copy and uses make/undo with `finally` restoration, so it does not mutate the live UI position.
+Dependencies point toward the domain: `ui` may use `analytics`, `ai`, and `game`; runtime analytics may use `ai` and `game`; `ai` may use `game`. The offline `tools.render_benchmark` adapter may import the Pygame application because it measures the full desktop frame path, but it is outside the runtime packages and is not included in the wheel. The `game`, `ai`, and `analytics` packages do not import Pygame UI code. Search receives a private `GameState` copy and uses make/undo with `finally` restoration, so it does not mutate the live UI position.
 
 ## Rules and controls
 
@@ -235,7 +235,7 @@ Medium passes the twelve scenarios within its tactical contract; win-in-two is e
 Run the full-frame benchmark with:
 
 ```powershell
-python -m analytics.render_benchmark --frames 600 --warmup 100 --output reports/render_benchmark.json
+python -m tools.render_benchmark --frames 600 --warmup 100 --output reports/render_benchmark.json
 ```
 
 The checked-in [`reports/render_benchmark_baseline.json`](reports/render_benchmark_baseline.json) preserves the historical pre-optimization measurement, while [`reports/render_benchmark.json`](reports/render_benchmark.json) is regenerated from the current runner. Both use Windows, Python 3.11.9, Pygame 2.6.1, SDL 2.28.4, the dummy software driver, a 1180 x 760 window, and a 15 x 15 board rendered at 696 pixels. These timings do not represent native GPU/compositor performance.
@@ -276,7 +276,7 @@ Regenerate the reproducible checked-in artifacts (the preserved historical rende
 python scripts/capture_demo.py
 python -m analytics.benchmark --depth 3 --output reports/benchmark.json
 python -m analytics.evaluation --agent-a easy --agent-b medium --games 20 --size 9 --seed 20260720 --move-cap 81 --output reports/evaluation.json
-python -m analytics.render_benchmark --frames 600 --warmup 100 --output reports/render_benchmark.json
+python -m tools.render_benchmark --frames 600 --warmup 100 --output reports/render_benchmark.json
 ```
 
 ## Release checklist

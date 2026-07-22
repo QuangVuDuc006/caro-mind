@@ -131,11 +131,12 @@ def test_heatmap_keeps_grid_and_stone_paint_order():
 
 
 def test_render_benchmark_module_exists():
-    assert importlib.util.find_spec("analytics.render_benchmark") is not None
+    assert importlib.util.find_spec("tools.render_benchmark") is not None
+    assert importlib.util.find_spec("analytics.render_benchmark") is None
 
 
 def test_render_benchmark_exposes_runner():
-    from analytics import render_benchmark
+    from tools import render_benchmark
 
     assert callable(getattr(render_benchmark, "run_render_benchmark", None))
 
@@ -150,17 +151,17 @@ def test_render_benchmark_exposes_runner():
     ],
 )
 def test_render_percentile_uses_nearest_rank(samples, percentile, expected):
-    from analytics.render_benchmark import _percentile
+    from tools.render_benchmark import _percentile
 
     assert _percentile(samples, percentile) == expected
 
 
 def test_scenario_uses_nearest_rank_for_both_reported_percentiles(monkeypatch):
-    from analytics.render_benchmark import _measure_scenario
+    from tools.render_benchmark import _measure_scenario
 
     timestamps = iter((0, 1_000_000, 10_000_000, 13_000_000))
     monkeypatch.setattr(
-        "analytics.render_benchmark.perf_counter_ns",
+        "tools.render_benchmark.perf_counter_ns",
         lambda: next(timestamps),
     )
 
@@ -176,7 +177,7 @@ def test_scenario_uses_nearest_rank_for_both_reported_percentiles(monkeypatch):
 
 
 def test_render_environment_description_follows_actual_driver():
-    from analytics.render_benchmark import _driver_context
+    from tools.render_benchmark import _driver_context
 
     dummy = _driver_context("dummy")
     native = _driver_context("windows")
@@ -189,7 +190,7 @@ def test_render_environment_description_follows_actual_driver():
 
 
 def test_synthetic_decision_evaluation_matches_selected_candidate():
-    from analytics.render_benchmark import _decision
+    from tools.render_benchmark import _decision
 
     decision = _decision()
     selected = next(
@@ -202,7 +203,7 @@ def test_synthetic_decision_evaluation_matches_selected_candidate():
 
 
 def test_render_benchmark_reports_timings_and_explicit_allocations():
-    from analytics.render_benchmark import _driver_context, run_render_benchmark
+    from tools.render_benchmark import _driver_context, run_render_benchmark
 
     report = run_render_benchmark(frames=3, warmup=1)
 
@@ -228,7 +229,7 @@ def test_render_benchmark_reports_timings_and_explicit_allocations():
 
 @pytest.mark.parametrize("frames,warmup", [(0, 1), (-1, 1), (1, -1), (True, 1)])
 def test_render_benchmark_rejects_invalid_frame_counts(frames, warmup):
-    from analytics.render_benchmark import run_render_benchmark
+    from tools.render_benchmark import run_render_benchmark
 
     with pytest.raises(ValueError):
         run_render_benchmark(frames=frames, warmup=warmup)
@@ -238,7 +239,7 @@ def test_render_benchmark_cli_writes_same_strict_json_to_stdout_and_file(
     tmp_path,
     capsys,
 ):
-    from analytics.render_benchmark import main
+    from tools.render_benchmark import main
 
     output = tmp_path / "render.json"
     exit_code = main(["--frames", "2", "--warmup", "1", "--output", str(output)])
@@ -257,7 +258,7 @@ def test_render_report_replace_failure_preserves_destination_and_cleans_temp(
     monkeypatch,
     capsys,
 ):
-    from analytics import render_benchmark
+    from tools import render_benchmark
 
     destination = tmp_path / "render.json"
     original = b'{"existing": true}\n'

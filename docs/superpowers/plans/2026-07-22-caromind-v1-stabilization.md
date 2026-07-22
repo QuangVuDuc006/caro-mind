@@ -96,7 +96,7 @@
 
 **Files:**
 - Modify: `ui/board_renderer.py`
-- Create: `analytics/render_benchmark.py`
+- Create: `tools/render_benchmark.py`
 - Test: `tests/test_pygame_smoke.py`
 - Test: `tests/test_render_benchmark.py`
 - Modify: `README.md`
@@ -104,7 +104,7 @@
 
 **Interfaces:**
 - Produce: reusable board-sized scratch overlay keyed by board pixel dimensions.
-- Produce: `python -m analytics.render_benchmark --frames N --output PATH` with strict JSON output.
+- Produce: `python -m tools.render_benchmark --frames N --output PATH` with strict JSON output.
 
 - [ ] Add a failing allocation test: after warm-up, moved/heatmap/hover rendering allocates no window-sized alpha surfaces; resizing allocates exactly one replacement board-sized scratch surface.
 - [ ] Add pixel tests for transparent clearing, out-of-range heatmap entries, resize cache recreation, and no stale pixels.
