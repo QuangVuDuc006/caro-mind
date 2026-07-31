@@ -22,7 +22,7 @@ dist/
 .DS_Store
 Thumbs.db
 
-logs/*.jsonl
+logs/
 reports/generated/
 
 .worktrees/

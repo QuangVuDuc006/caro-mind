@@ -133,8 +133,8 @@ def test_checked_in_demo_and_readme_release_contract():
         int(match.group(1)) for match in re.finditer(r"\b(\d+) passed\b", readme)
     }
 
-    assert automated_test_claims == {451}
-    assert passed_claims == {451}
+    assert automated_test_claims == {465}
+    assert passed_claims == {465}
     assert "non-time-limited Easy/Medium evaluations" in readme
     assert "move sequences and outcomes are reproducible" in readme
     assert "Hard (2-second) and Expert (3-second) evaluations" in readme
